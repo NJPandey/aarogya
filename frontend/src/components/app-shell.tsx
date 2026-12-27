@@ -46,6 +46,7 @@ import {
   shortName,
 } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/hooks';
+import { commandEmptyHint } from '@/lib/copy';
 import type {
   NotificationItem,
   NotificationsResponse,
@@ -403,7 +404,9 @@ function CommandPalette({
             </>
           )}
           {needle.length > 0 && actionItems.length === 0 && patientItems.length === 0 && !search.isFetching && (
-            <div className="command-empty">Nothing matches “{q.trim()}”. Try a patient name, phone or screen name.</div>
+            <div className="command-empty">
+              Nothing matches “{q.trim()}”. {commandEmptyHint(canSearch)}
+            </div>
           )}
         </div>
         <div className="command-foot">

@@ -138,6 +138,7 @@ function MemberModal({
   const [error, setError] = useState<string | null>(null);
 
   const isEdit = Boolean(member);
+  const approvingSignup = member?.role === 'pending';
   const options = roles.filter((item) => item.assignable || item.key === member?.role);
   const selectedRole = options.find((item) => item.key === role);
   const patientsQuery = useQuery({
@@ -150,7 +151,7 @@ function MemberModal({
     if (!open) return;
     setError(null);
     if (member) {
-      setRole(member.role);
+      setRole(member.role === 'pending' ? '' : member.role);
       setPatientId(member.patientId ?? '');
       setFullName(member.fullName);
       setEmail(member.email);
@@ -173,6 +174,7 @@ function MemberModal({
             method: 'PATCH',
             body: {
               role,
+              ...(approvingSignup ? { isActive: true } : {}),
               ...(selectedRole?.key === 'patient' ? { patientId } : {}),
             },
           })
@@ -219,9 +221,11 @@ function MemberModal({
         queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] }),
       ]);
       toast(
-        isEdit
-          ? `${result.user.fullName} is now ${roleLabel(result.user.role, result.user.roleName)}`
-          : `${result.user.fullName} added as ${roleLabel(result.user.role, result.user.roleName)}`,
+        approvingSignup
+          ? `${result.user.fullName} approved as ${roleLabel(result.user.role, result.user.roleName)}`
+          : isEdit
+            ? `${result.user.fullName} is now ${roleLabel(result.user.role, result.user.roleName)}`
+            : `${result.user.fullName} added as ${roleLabel(result.user.role, result.user.roleName)}`,
         'success',
       );
       onClose();
@@ -235,20 +239,25 @@ function MemberModal({
       open={open}
       onClose={onClose}
       eyebrow="Team & access"
-      title={isEdit ? `Change ${member?.fullName}’s role` : 'Add a person to the team'}
+      title={isEdit ? (approvingSignup ? `Approve signup for ${member?.fullName}` : `Change ${member?.fullName}’s role`) : 'Add a person to the team'}
       footer={
         <>
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={mutation.isPending}>
             Cancel
           </button>
           <button type="submit" form="member-access-form" className="btn btn-primary" disabled={mutation.isPending}>
-            {mutation.isPending ? 'Saving…' : isEdit ? 'Save role' : 'Create account'}
+            {mutation.isPending ? 'Saving…' : approvingSignup ? 'Approve & assign role' : isEdit ? 'Save role' : 'Create account'}
           </button>
         </>
       }
     >
       <form id="member-access-form" className="form-stack" onSubmit={(event) => void submit(event)} noValidate>
         {error && <Banner tone="danger" title="Could not save this account">{error}</Banner>}
+        {approvingSignup && (
+          <Banner tone="info" title="This signup has no access yet">
+            Assign a role below your level. Approving activates the account and signs them in with only that role’s capabilities.
+          </Banner>
+        )}
         <div className="form-grid cols-2">
           <label className="field">
             <span className="field-label">Full name</span>
@@ -494,6 +503,7 @@ export default function TeamAccessPage() {
   const permissionCatalog = rolesQuery.data?.permissionCatalog ?? [];
   const users = usersQuery.data?.items ?? [];
   const active = users.filter((member) => member.isActive).length;
+  const pendingCount = users.filter((member) => member.role === 'pending').length;
   const customRoles = roles.filter((role) => !role.isSystem).length;
   const canManage = hasPermission(user, 'staff.manage');
   const canManageRoles = hasPermission(user, 'roles.manage');
@@ -593,7 +603,7 @@ export default function TeamAccessPage() {
       ) : (
         <>
           <div className="stat-grid stat-grid-3">
-            <StatCard label="People with access" value={users.length} hint={`${active} active now`} icon={Users} tone="mint" />
+            <StatCard label="People in directory" value={users.length} hint={`${active} active · ${pendingCount} pending`} icon={Users} tone="mint" />
             <StatCard label="Roles in your orbit" value={roles.filter((role) => role.level <= actorLevel).length} hint="Below or at your level" icon={ShieldCheck} tone="sky" />
             <StatCard label="Custom roles" value={customRoles} hint="Editable, level-scoped grants" icon={UserRoundCog} tone="sun" />
           </div>
@@ -605,6 +615,16 @@ export default function TeamAccessPage() {
               below your level ({actorLevel}); custom-role grants can never reach above your delegation ceiling.
             </span>
           </div>
+
+          {pendingCount > 0 && (
+            <div className="privacy-note" role="status">
+              <UserRoundCog size={16} />
+              <span>
+                <strong>{pendingCount} signup request{pendingCount === 1 ? '' : 's'} awaiting approval.</strong>{' '}
+                Open <strong>Assign role</strong>, choose a role below your level and approve to activate the account.
+              </span>
+            </div>
+          )}
 
           <div className="tabs" role="tablist" aria-label="Team and roles">
             <button type="button" role="tab" aria-selected={tab === 'team'} className={`tab${tab === 'team' ? ' is-active' : ''}`} onClick={() => setTab('team')}>
@@ -637,6 +657,7 @@ export default function TeamAccessPage() {
                   {users.map((member) => {
                     const self = member.id === user?.id;
                     const protectedAdmin = member.role === 'admin';
+                    const pendingSignup = member.role === 'pending';
                     const manageable =
                       canManage &&
                       !self &&
@@ -653,9 +674,11 @@ export default function TeamAccessPage() {
                             {member.patientName && <small>Portal · {member.patientName}</small>}
                           </div>
                         </div>
-                        <div className="team-role">
-                          <Badge tone={toneForLevel(member.roleLevel)}>{member.roleName}</Badge>
-                          <span className="field-hint" style={{ display: 'block', marginTop: 4 }}>Level {member.roleLevel}</span>
+                        <div className="team-role" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                          <Badge tone={pendingSignup ? 'sun' : toneForLevel(member.roleLevel)}>{member.roleName}</Badge>
+                          <span className="field-hint" style={{ display: 'block', marginTop: 4 }}>
+                            {pendingSignup ? 'Choose a role to approve' : `Level ${member.roleLevel}`}
+                          </span>
                         </div>
                         <div className="team-last-login">
                           {member.managerName ?? '—'}
@@ -664,6 +687,20 @@ export default function TeamAccessPage() {
                         <div className="team-access">
                           {protectedAdmin ? (
                             <span>Owner · protected</span>
+                          ) : pendingSignup ? (
+                            <>
+                              <Badge tone="sun" dot>Awaiting approval</Badge>
+                              {manageable && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => openEditMember(member)}
+                                  aria-label={`Assign role for ${member.fullName}`}
+                                >
+                                  Assign role
+                                </button>
+                              )}
+                            </>
                           ) : (
                             <>
                               <Badge tone={member.isActive ? 'mint' : 'neutral'} dot>

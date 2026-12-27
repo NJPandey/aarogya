@@ -47,8 +47,9 @@ function mapUser(row: any): any {
     fullName: row.full_name,
     email: row.email,
     role: row.role,
-    roleName: row.role_name ?? row.role,
+    roleName: row.role === 'pending' ? 'Pending signup' : (row.role_name ?? row.role),
     roleLevel: Number(row.role_level ?? 0),
+    isPending: row.role === 'pending',
     title: row.title ?? null,
     specialization: row.specialization ?? null,
     registrationNo: row.registration_no ?? null,
@@ -328,14 +329,15 @@ export class AccessService {
   users(auth: AuthContext) {
     const actor = auth.user;
     const wildcard = actor.permissions.includes('*');
+    const pendingFirst = 'CASE WHEN u.role = \'pending\' THEN 0 ELSE 1 END';
     const rows = wildcard
       ? (this.db
-          .prepare(`${USER_SELECT} WHERE u.clinic_id = ? ORDER BY r.level DESC, u.full_name`)
+          .prepare(`${USER_SELECT} WHERE u.clinic_id = ? ORDER BY ${pendingFirst}, r.level DESC, u.full_name`)
           .all(actor.clinicId) as any[])
       : (this.db
           .prepare(
-            `${USER_SELECT} WHERE u.clinic_id = ? AND (u.id = ? OR r.level < ?)
-             ORDER BY r.level DESC, u.full_name`,
+            `${USER_SELECT} WHERE u.clinic_id = ? AND (u.id = ? OR r.level < ? OR u.role = 'pending')
+             ORDER BY ${pendingFirst}, r.level DESC, u.full_name`,
           )
           .all(actor.clinicId, actor.id, actor.level) as any[]);
     return {
@@ -480,6 +482,10 @@ export class AccessService {
         { field: 'isActive', message: 'Provide true or false, or a role to change.' },
       ]);
     }
+    if (target.role === 'pending' && !hasRole) {
+      throw new AppError(400, 'ROLE_REQUIRED', 'Choose a role to approve this signup.');
+    }
+    const approvingSignup = target.role === 'pending' && hasRole;
     let nextRole = target.role as string;
     let nextPatientId = (target.patient_id ?? null) as string | null;
     if (hasRole && body.role !== target.role) {
@@ -512,33 +518,50 @@ export class AccessService {
         nextPatientId = null;
       }
     }
-    const nextIsActive = hasIsActive ? (body.isActive ? 1 : 0) : Number(target.is_active);
+    const nextIsActive = approvingSignup ? 1 : hasIsActive ? (body.isActive ? 1 : 0) : Number(target.is_active);
     const at = nowIso();
     withTransaction(this.db, () => {
-      if (hasIsActive && target.is_active !== nextIsActive) {
-        this.db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(nextIsActive, target.id);
-        if (nextIsActive === 0) {
-          this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
-        }
-        writeAudit(
-          this.db,
-          actorFrom(auth),
-          nextIsActive ? 'user.reactivated' : 'user.deactivated',
-          'user',
-          target.id,
-          { email: target.email, role: target.role, fullName: target.full_name },
-        );
-      }
-      if (nextRole !== target.role || nextPatientId !== (target.patient_id ?? null)) {
+      if (approvingSignup) {
+        const assignedRole = this.roleByKey(nextRole, actor.clinicId);
         this.db
-          .prepare('UPDATE users SET role = ?, patient_id = ? WHERE id = ?')
-          .run(nextRole, nextPatientId, target.id);
-        writeAudit(this.db, actorFrom(auth), 'user.role_changed', 'user', target.id, {
+          .prepare(
+            'UPDATE users SET role = ?, patient_id = ?, is_active = 1, manager_id = ? WHERE id = ?',
+          )
+          .run(nextRole, nextPatientId, actor.id, target.id);
+        writeAudit(this.db, actorFrom(auth), 'user.approved', 'user', target.id, {
           email: target.email,
-          fromRole: target.role,
+          fullName: target.full_name,
+          fromRole: 'pending',
           toRole: nextRole,
-          at,
+          roleName: assignedRole?.name ?? nextRole,
+          managerId: actor.id,
         });
+      } else {
+        if (hasIsActive && target.is_active !== nextIsActive) {
+          this.db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(nextIsActive, target.id);
+          if (nextIsActive === 0) {
+            this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+          }
+          writeAudit(
+            this.db,
+            actorFrom(auth),
+            nextIsActive ? 'user.reactivated' : 'user.deactivated',
+            'user',
+            target.id,
+            { email: target.email, role: target.role, fullName: target.full_name },
+          );
+        }
+        if (nextRole !== target.role || nextPatientId !== (target.patient_id ?? null)) {
+          this.db
+            .prepare('UPDATE users SET role = ?, patient_id = ? WHERE id = ?')
+            .run(nextRole, nextPatientId, target.id);
+          writeAudit(this.db, actorFrom(auth), 'user.role_changed', 'user', target.id, {
+            email: target.email,
+            fromRole: target.role,
+            toRole: nextRole,
+            at,
+          });
+        }
       }
     });
     return { user: mapUser(this.userView(target.id, actor.clinicId)) };

@@ -18,13 +18,18 @@ two runtimes built from one TypeScript codebase:
 - Verification matrix and counts: [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md)
 - Delivery/CI/Docker/Pages: [docs/07-DELIVERY-AND-OPERATIONS.md](docs/07-DELIVERY-AND-OPERATIONS.md)
 - Pages demo internals: [docs/09-PAGES-DEMO.md](docs/09-PAGES-DEMO.md)
-- Release history/version: [CHANGELOG.md](CHANGELOG.md), currently **1.3.0**
+- Release history/version: [CHANGELOG.md](CHANGELOG.md), currently **1.4.0**
 - Roles, permissions, delegation and custom roles: [docs/11-RBAC-AND-ROLE-GUIDE.md](docs/11-RBAC-AND-ROLE-GUIDE.md)
+- Multi-agent hospital simulation (signup → approvals → complete care flow) and findings: [docs/12-HOSPITAL-SIMULATION-REPORT.md](docs/12-HOSPITAL-SIMULATION-REPORT.md)
 
 ## Non-negotiable invariants
 
 - All patient data is **synthetic**; never add real patient details, real
   phone numbers or secrets to tests, seeds, docs or snapshots.
+- Public `/signup` creates only an inactive `pending` account with no permissions.
+  Never auto-activate it: a manager with `staff.manage` must assign an eligible
+  role (level rule); admin role is never assignable. Pending accounts do not
+  consume seats or receive notifications.
 - The Next/Docker app must keep real cookie auth, server RBAC, SQLite and the
   `/api` contract. Never register the browser-local API bridge in `api.ts`'s
   Next path; only `frontend/src/demo/main.tsx` installs it.
@@ -60,14 +65,14 @@ two runtimes built from one TypeScript codebase:
 npm ci
 npm run lint && npm run typecheck
 npm run test:api:coverage && npm run test:web:coverage
-npm run build && npm run test:e2e          # 13 Next/Nest journeys
-npm run build:pages && npm run test:e2e:pages  # 15 static Pages checks
+npm run build && npm run test:e2e          # 14 Next/Nest journeys
+npm run build:pages && npm run test:e2e:pages  # 16 static Pages checks
 npm run ci
 npm run version:check
 ```
 
-Expected counts in 1.3.0: backend **56** tests (12 files), frontend **29** tests
-(4 files), **13** server E2E, **15** Pages demo E2E, 10 CI jobs. Update
+Expected counts in 1.4.0: backend **61** tests (13 files), frontend **34** tests
+(4 files), **14** server E2E, **16** Pages demo E2E, 10 CI jobs. Update
 README/docs/CHANGELOG when changing counts.
 
 ## Customizations

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -179,6 +180,9 @@ export default function LoginPage() {
           <h2 className="login-title">Sign in to your clinic</h2>
           <p className="login-sub">
             {config?.clinicName ? config.clinicName : 'Your clinic'} · one account, your lane only.
+          </p>
+          <p className="login-sub">
+            <Link href="/signup" className="link-btn">New to AarogyaOS? Create an account</Link>
           </p>
 
           {error && (

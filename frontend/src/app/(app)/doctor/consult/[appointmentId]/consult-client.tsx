@@ -78,6 +78,7 @@ import {
 } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { PrescriptionSheet } from '@/components/prescription-sheet';
+import { fillEmptyVitalsFromIntake } from '@/lib/vitals';
 
 type VitalField = keyof Vitals;
 type PlanCategory = 'advice' | 'exercise' | 'food';
@@ -748,6 +749,20 @@ export function ConsultClient({ appointmentId }: { appointmentId: string }) {
     toast('Empty vital fields filled from the last visit.', 'success');
   };
 
+  const fillFromIntakeVitals = () => {
+    if (!intake) return;
+    const merged = fillEmptyVitalsFromIntake(formRef.current.vitals, intake);
+    if (merged.changed === 0) {
+      toast('No empty vitals to fill from reception — nothing was overwritten.', 'info');
+      return;
+    }
+    updateForm((previousForm) => ({ ...previousForm, vitals: merged.vitals }));
+    toast(
+      `Filled ${merged.changed} empty vital${merged.changed === 1 ? '' : 's'} from reception intake.`,
+      'success',
+    );
+  };
+
   const addLab = (nameArg?: string, codeArg?: string) => {
     const name = (nameArg ?? testName).trim();
     if (name.length < 2) {
@@ -1042,6 +1057,14 @@ export function ConsultClient({ appointmentId }: { appointmentId: string }) {
                   <span className="card-sub">
                     {intake.recordedByName ?? 'Front desk'} · {isoToTime(intake.recordedAt)}
                   </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ marginLeft: 'auto' }}
+                    onClick={fillFromIntakeVitals}
+                  >
+                    <ClipboardList size={14} /> Use reception vitals
+                  </button>
                 </div>
                 {intakeItems.length > 0 && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>

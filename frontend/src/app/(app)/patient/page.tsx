@@ -5,7 +5,14 @@ import { useQuery } from '@tanstack/react-query';
 import { FileHeart, FlaskConical, HeartPulse, ReceiptText, Stethoscope } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDate, formatDateTime, formatLabResult, patientMeta } from '@/lib/format';
+import {
+  appointmentTypeLabel,
+  diagnosisCountLabel,
+  formatDate,
+  formatDateTime,
+  formatLabResult,
+  patientMeta,
+} from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { PatientPortalOverview, VisitFull } from '@/lib/types';
 import { PrescriptionSheet } from '@/components/prescription-sheet';
@@ -115,10 +122,13 @@ export default function PatientPortalPage() {
                     <div>
                       <strong>{formatDate(visit.visitDate)}</strong>
                       <div className="card-sub">
-                        {visit.doctorName} · {visit.medicines.length} medicine{visit.medicines.length === 1 ? '' : 's'} · {visit.diagnoses.length} diagnosis{visit.diagnoses.length === 1 ? '' : 's'}
+                        {visit.doctorName} · {visit.medicines.length} medicine{visit.medicines.length === 1 ? '' : 's'} · {diagnosisCountLabel(visit.diagnoses.length)}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+                      <Badge tone={visit.appointment.appointmentType === 'daycare' ? 'sky' : 'sand'}>
+                        {appointmentTypeLabel(visit.appointment.appointmentType)}
+                      </Badge>
                       {visit.followUpDate && <Badge tone="sun">Follow-up {formatDate(visit.followUpDate)}</Badge>}
                       <Badge tone="mint">View prescription</Badge>
                     </div>

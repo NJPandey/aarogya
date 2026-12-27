@@ -3,6 +3,7 @@ import { titleCase } from './format';
 const ACTION_LABELS: Record<string, string> = {
   'auth.login': 'Signed in',
   'auth.demo_login': 'Demo sign-in',
+  'auth.signup_requested': 'Signup request received',
   'patient.created': 'Patient registered',
   'appointment.created': 'Appointment booked',
   'appointment.checked_in': 'Patient checked in',
@@ -19,6 +20,13 @@ const ACTION_LABELS: Record<string, string> = {
   'user.created': 'Staff member added',
   'user.deactivated': 'Staff access paused',
   'user.reactivated': 'Staff access restored',
+  'user.approved': 'Signup approved & role assigned',
+  'user.role_changed': 'Staff role changed',
+  'role.created': 'Custom role created',
+  'role.updated': 'Custom role updated',
+  'intake.recorded': 'Intake vitals recorded',
+  'intake.updated': 'Intake vitals updated',
+  'receipt.issued': 'Payment receipt issued',
 };
 
 export function auditActionLabel(action: string): string {
@@ -33,6 +41,9 @@ export function auditTone(action: string): string {
   if (action.startsWith('appointment.')) return 'sun';
   if (action.startsWith('visit.')) return 'mint';
   if (action.startsWith('patient.')) return 'lilac';
+  if (action.startsWith('intake.')) return 'sky';
+  if (action.startsWith('receipt.')) return 'mint';
+  if (action.startsWith('role.')) return 'sand';
   return 'neutral';
 }
 
@@ -44,6 +55,9 @@ export function auditIconName(action: string): string {
   if (action.startsWith('appointment.')) return 'calendar';
   if (action.startsWith('visit.')) return 'stethoscope';
   if (action.startsWith('patient.')) return 'users';
+  if (action.startsWith('intake.')) return 'heart-pulse';
+  if (action.startsWith('receipt.')) return 'scroll-text';
+  if (action.startsWith('role.')) return 'user-round-cog';
   return 'shield-check';
 }
 

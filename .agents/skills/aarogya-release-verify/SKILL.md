@@ -1,6 +1,6 @@
 ---
 name: aarogya-release-verify
-description: "Run AarogyaOS release verification and deployment: lint, typecheck, coverage, Next build, server E2E, Vite Pages build, 15 static demo tests, git push, CI/GHCR/Pages checks, version bump and tagged release."
+description: "Run AarogyaOS release verification and deployment: lint, typecheck, coverage, Next build, server E2E, Vite Pages build, 16 static demo tests, git push, CI/GHCR/Pages checks, version bump and tagged release."
 ---
 
 # AarogyaOS release verification
@@ -16,16 +16,16 @@ npm run typecheck
 npm run test:api:coverage
 npm run test:web:coverage
 npm run build
-npm run test:e2e         # 13 Next/Nest journeys (needs port 8787/3100 free)
+npm run test:e2e         # 14 Next/Nest journeys (needs port 8787/3100 free)
 npm run build:pages
 E2E_STATIC_DEMO=1 E2E_SHOTS_DIR=/tmp/aarogya-pages-shots \
-  npx playwright test -c playwright.demo.config.ts   # 15
+  npx playwright test -c playwright.demo.config.ts   # 16
 npm run version:check
 ```
 
 If an old local production server (port 8787) is running, stop it before
 `test:e2e`; use a fresh headless browser context for Pages checks. Expected
-1.3.0 counts: backend 56, frontend 29, server E2E 13, Pages E2E 15. Revert
+1.4.0 counts: backend 61, frontend 34, server E2E 14, Pages E2E 16. Revert
 incidental `docs/screenshots` churn from local E2E unless intentionally updating.
 
 ## 2. Commit and push
@@ -35,7 +35,7 @@ Review `git status` and do not stage the two local untracked duplicate docs
 `frontend/dist-pages`. Commit and push `main`. Wait for the
 `CI / CD Pipeline` run; all **10** jobs must pass:
 lint · typecheck · security · backend coverage · frontend coverage ·
-build+Pages Docker artifact · Playwright (13+15) · GHCR image+smoke ·
+build+Pages Docker artifact · Playwright (14+16) · GHCR image+smoke ·
 deploy-pages · post-deploy smoke.
 
 ```bash
@@ -52,7 +52,7 @@ gh run view <id> --json status,conclusion,jobs
   and confirm the change persisted; check `Local demo · saved in this browser`
   and Reset demo restore; assert no network request to `/api`.
 - `ghcr.io/njpandey/aarogya:latest` manifest exists and (if public) anonymous.
-- Only then create/point tag `v1.3.0` → Release workflow → verify release
+- Only then create/point tag `v1.4.0` → Release workflow → verify release
   assets + SHA-256. `version:check` and the tag guard enforce alignment.
 
 Report what was tested, URLs, CI run, release, and any unverified limitations.

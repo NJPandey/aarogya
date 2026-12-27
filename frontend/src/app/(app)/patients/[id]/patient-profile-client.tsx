@@ -174,6 +174,7 @@ export function PatientProfileClient({
   }
 
   const clinical = patient.clinicalAccess;
+  const appointments = data.appointments ?? [];
   const visits = data.visits ?? [];
   const finalizedVisits = visits.filter((visit) => visit.status === 'finalized');
   const labs = data.labs ?? [];
@@ -185,7 +186,7 @@ export function PatientProfileClient({
   const today = todayISO();
   const activeAppointment =
     hasPermission(user, 'appointments.consult')
-      ? data.appointments.find(
+      ? appointments.find(
           (appointment) =>
             appointment.doctorId === user?.id &&
             appointment.date === today &&
@@ -459,9 +460,9 @@ export function PatientProfileClient({
                       <h3>Upcoming appointment</h3>
                     </div>
                   </div>
-                  {data.appointments.find((appointment) => appointment.date >= today && appointment.status !== 'cancelled') ? (
+                  {appointments.find((appointment) => appointment.date >= today && appointment.status !== 'cancelled') ? (
                     (() => {
-                      const next = data.appointments
+                      const next = appointments
                         .filter((appointment) => appointment.date >= today && appointment.status !== 'cancelled')
                         .sort((a, b) => `${a.date} ${a.slot}`.localeCompare(`${b.date} ${b.slot}`))[0];
                       return (
@@ -768,12 +769,19 @@ function LabsTab({ labs }: { labs: LabOrder[] }) {
 }
 
 function ReceptionPatientView({ data }: { data: PatientDetail }) {
+  const { user } = useAuth();
   const p = data.patient;
+  const appointments = data.appointments ?? [];
+  const canViewAppointments = hasPermission(user, 'appointments.read');
   return (
     <>
       <div className="privacy-note">
         <ShieldCheck size={16} />
-        <span>Front desk view — contact details and appointment history only. Clinical notes are restricted to the treating team.</span>
+        <span>
+          {canViewAppointments
+            ? 'Front desk view — contact details and appointment history only. Clinical notes are restricted to the treating team.'
+            : 'Contact details only. Clinical notes and appointment history are restricted to the treating team.'}
+        </span>
       </div>
       <div className="profile-grid">
         <div className="profile-main-col">
@@ -829,10 +837,12 @@ function ReceptionPatientView({ data }: { data: PatientDetail }) {
                 <span>Patient ID</span>
                 <strong className="mono">{p.code}</strong>
               </div>
-              <div>
-                <span>Next appointment</span>
-                <strong>{p.stats.nextAppointmentDate ? formatDate(p.stats.nextAppointmentDate) : 'Not booked'}</strong>
-              </div>
+              {canViewAppointments && (
+                <div>
+                  <span>Next appointment</span>
+                  <strong>{p.stats.nextAppointmentDate ? formatDate(p.stats.nextAppointmentDate) : 'Not booked'}</strong>
+                </div>
+              )}
               <div>
                 <span>Patient since</span>
                 <strong>{formatDate(p.createdAt)}</strong>
@@ -841,34 +851,36 @@ function ReceptionPatientView({ data }: { data: PatientDetail }) {
           </section>
         </aside>
       </div>
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <div className="eyebrow">Appointment history</div>
-            <h2 className="card-title">{data.appointments.length} appointment{data.appointments.length === 1 ? '' : 's'}</h2>
+      {canViewAppointments && (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow">Appointment history</div>
+              <h2 className="card-title">{appointments.length} appointment{appointments.length === 1 ? '' : 's'}</h2>
+            </div>
           </div>
-        </div>
-        {data.appointments.length === 0 ? (
-          <EmptyState icon={CalendarDays} title="No appointments yet" body="Book a slot from the front desk to get them on a doctor’s queue." />
-        ) : (
-          <div className="appointment-history">
-            {data.appointments.map((appointment: Appointment) => (
-              <div key={appointment.id} className="appointment-history-row">
-                <div className="appointment-history-date">
-                  <strong>{formatDate(appointment.date)}</strong>
-                  <span>{formatTime(appointment.slot)}</span>
+          {appointments.length === 0 ? (
+            <EmptyState icon={CalendarDays} title="No appointments yet" body="Book a slot from the front desk to get them on a doctor’s queue." />
+          ) : (
+            <div className="appointment-history">
+              {appointments.map((appointment: Appointment) => (
+                <div key={appointment.id} className="appointment-history-row">
+                  <div className="appointment-history-date">
+                    <strong>{formatDate(appointment.date)}</strong>
+                    <span>{formatTime(appointment.slot)}</span>
+                  </div>
+                  <div className="appointment-history-main">
+                    <strong>{appointment.doctor.fullName}</strong>
+                    <span>{appointmentTypeLabel(appointment.type)} · Token {String(appointment.tokenNo).padStart(2, '0')}</span>
+                    {appointment.reason && <small>{appointment.reason}</small>}
+                  </div>
+                  <StatusBadge status={appointment.status} />
                 </div>
-                <div className="appointment-history-main">
-                  <strong>{appointment.doctor.fullName}</strong>
-                  <span>{appointmentTypeLabel(appointment.type)} · Token {String(appointment.tokenNo).padStart(2, '0')}</span>
-                  {appointment.reason && <small>{appointment.reason}</small>}
-                </div>
-                <StatusBadge status={appointment.status} />
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }

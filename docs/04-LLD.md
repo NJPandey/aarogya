@@ -40,7 +40,7 @@ backend/src/
 backend/test/      auth-rbac, access-hierarchy, role-lanes, role-migration,
                     patients-appointments, clinical-flow, closed-loops,
                     admin-notifications, openapi, unit-validation, app-config,
-                    architecture, helpers.ts  (12 files)
+                    architecture, helpers.ts  (13 files)
 backend/vitest.config.mts  tsconfig.json  tsconfig.build.json
 
 frontend/src/app/   layout.tsx  page.tsx  login/  not-found.tsx
@@ -94,7 +94,7 @@ All timestamp columns are TEXT ISO-8601 UTC. All date columns are TEXT `YYYY-MM-
 | full_name | TEXT NOT NULL | |
 | email | TEXT NOT NULL UNIQUE | stored lowercase |
 | password_hash | TEXT NOT NULL | never serialized |
-| role | TEXT NOT NULL | key in `roles` (clinic, key); no fixed CHECK after 1.3 migration |
+| role | TEXT NOT NULL | key in `roles` (clinic, key); `pending` is allowed while a signup awaits manager approval; no fixed CHECK after 1.3 migration |
 | title | TEXT | e.g. "General Physician" |
 | specialization | TEXT | e.g. "Internal Medicine" |
 | registration_no | TEXT | medical council reg. |
@@ -366,12 +366,13 @@ responses) in CI. The Swagger page is also reachable through the web origin at
 |---|---|---|---|
 | `GET /health` | public | — | `{status:'ok', db:'ok', time}` |
 | `GET /auth/config` | public | — | `{demoMode, clinicName, tagline, demoRoles:[{role,label,description,icon}]}` |
-| `POST /auth/login` | public | `{email,password}` | `{user}` + Set-Cookie; 401 `INVALID_CREDENTIALS`; 429 `RATE_LIMITED` |
+| `POST /auth/signup` | public | `{fullName,email,phone,password}` | `201 {status:'pending',email,message}` — inserts inactive role `pending`, no cookie; 400 validation; 409 `EMAIL_TAKEN` |
+| `POST /auth/login` | public | `{email,password}` | `{user}` + Set-Cookie; 401 `INVALID_CREDENTIALS`; 429 `RATE_LIMITED`; 403 `SIGNUP_PENDING` when password matches a pending signup |
 | `POST /auth/demo` | public (if demoMode) | `{role}` | `{user}` + cookie; 403 if demo disabled; picks active seeded user of role (doctor: first active doctor) |
 | `GET /auth/me` | auth | — | `{user}` |
 | `POST /auth/logout` | auth | — | `{ok:true}`, clears cookie + deletes session |
 
-`user` shape: `{id, clinicId, fullName, email, role, roleId, roleName, level, permissions:[...], homePath, managerId, patientId, title, specialization, registrationNo, phone, clinic:{id,name,city,address,phone,email,timezone,planName,planPriceInr,planRenewalDate,planSeats,patientPrefix}}`. No `password_hash`. `role` is a key (built-in or `custom-xxxxxxxx`).
+`user` shape: `{id, clinicId, fullName, email, role, roleId, roleName, level, permissions:[...], homePath, managerId, patientId, title, specialization, registrationNo, phone, clinic:{id,name,city,address,phone,email,timezone,planName,planPriceInr,planRenewalDate,planSeats,patientPrefix}}`. No `password_hash`. `role` is a key (built-in or `custom-xxxxxxxx`). A signup request has `role='pending'`, `is_active=0`, no permissions and no session; it must be approved via `PATCH /access/users/:id {role}` (or legacy `/admin/users/:id`). Approval sets active + manager and writes `user.approved`.
 
 ### 5.2 Notifications & search
 
@@ -388,7 +389,7 @@ responses) in CI. The Swagger page is also reachable through the web origin at
 |---|---|---|---|
 | `GET /patients?q=` | `patients.read` | optional q | `{items:[PatientListItem]}`; role-projected flags |
 | `POST /patients` | `patients.create` | `{fullName,phone,gender,dateOfBirth,bloodGroup?,address?,city?,emergencyContactName?,emergencyContactPhone?,allergies?:[{allergen,reaction?,severity?}],conditions?:[{name,sinceYear?,notes?}],force?}` | `201 {patient}`; 409 `DUPLICATE_PHONE` details.existing; honoring `force:true` bypasses conflict |
-| `GET /patients/:id` | `patients.read` | — | `{patient, appointments, visits?, labs?, daycareSessions?}` role-projected |
+| `GET /patients/:id` | `patients.read` | — | `{patient, appointments?, visits?, labs?, daycareSessions?}` role-projected; appointments only with `appointments.read`, clinical arrays only with `patients.clinical.read`. Lab gets demographics/base patient only. |
 
 `PatientListItem`: `{id, code, fullName, phone, gender, dateOfBirth, age, bloodGroup, city, lastVisitDate, nextAppointmentDate, allergies?: [{allergen,severity}], conditions?: [{name}]}`. For receptionist, `allergies` and `conditions` are omitted.
 
@@ -415,7 +416,7 @@ Creating a `daycare` appointment inserts a `daycare_sessions` row (`scheduled`, 
 |---|---|---|---|
 | `GET /doctor/overview` | `doctor.dashboard` | — | `{date, stats:{total,booked,checkedIn,inConsult,completed,resultsReady}, queue:[AppointmentEnriched + visitId], followUps:[{patientId,patientName,age,gender,visitId,visitDate,followUpDate,chiefComplaint}], resultsReady:[{orderId,patientId,patientName,testName,flag,completedAt,visitId}], recentPatients:[{id,fullName,age,gender,code,lastVisitId,lastVisitDate,diagnosis}]}` |
 | `POST /appointments/:id/start-consult` | `appointments.consult` | — | `{visit: VisitFull}`; 409 if not checked_in/in_consult; repeat returns existing draft |
-| `GET /visits/:id` | `visits.read` | — | `{visit: VisitFull}`; 403/404 role-projected |
+| `GET /visits/:id` | `visits.read` | — | `{visit: VisitFull}` for clinical readers; with `visits.read` but no `patients.clinical.read` (pharmacist) returns a narrow prescription projection (no notes/complaint/vitals/labOrders/previous/contact details; meds/dx/allergies kept). 403/404 role-projected |
 | `PUT /visits/:id` | `visits.write` (owner draft) | DraftPayload | `{visit: VisitFull, savedAt}`; 409 `VISIT_LOCKED` if finalized |
 | `POST /visits/:id/finalize` | `visits.write` (owner draft) | DraftPayload | `{visit: VisitFull}`; 409 if finalized; 400 validation; side-effects: notifications, audit |
 
@@ -461,9 +462,9 @@ Creating a `daycare` appointment inserts a `daycare_sessions` row (`scheduled`, 
 **Finalize side effects (single transaction):**
 1. Save payload exactly like draft-save.
 2. Set visit finalized + finalizedAt/by; appointment completed + completedAt.
-3. If medicines > 0: notify all active `pharmacist` users in clinic, kind `pharmacy`, link `/pharmacy`.
-4. If labOrders > 0: notify all active `lab` users, kind `lab` (or urgent), link `/lab`.
-5. If appointment type = daycare: notify all active `nurse` users, kind `care`, link `/nurse`.
+3. If medicines > 0: notify active `pharmacy.dispense` capability holders (excluding the actor), kind `pharmacy`, link `/pharmacy`.
+4. If labOrders > 0: notify active `labs.manage` holders (excluding the actor), kind `lab` (or urgent), link `/lab`.
+5. If appointment type = daycare: notify active `care.manage` holders (excluding the actor), kind `care`, link `/nurse`.
 6. Audit `visit.finalized` with `{visitId, diagnoses: count, medicines: count, labs: count}`.
 7. Return full visit.
 
@@ -506,7 +507,7 @@ Stock matching key as in §2.12; `tracked` means an inventory row matches; untra
 
 | Method & path | Access | Request | Response |
 |---|---|---|---|
-| `GET /admin/overview` | `admin.overview` | — | `{clinic:{name,city,planName,planPriceInr,planRenewalDate,planSeats}, staff:{total,active,doctors,assistants,receptionists,nurses,pharmacists,lab,admins}, totalPatients, last7Days:{appointments,completedVisits,dispenses,labOrdersCompleted}, pendingLabOrders, appointmentsSeries:[{date,count,completed}], planUsage:{seatsUsed,seatsTotal,utilizationPct,renewalDate}, recentAudit:[AuditRow]}` |
+| `GET /admin/overview` | `admin.overview` | — | `{clinic:{name,city,planName,planPriceInr,planRenewalDate,planSeats}, staff:{total,active,doctors,assistants,receptionists,nurses,pharmacists,lab,admins,other}, totalPatients, last7Days:{appointments,completedVisits,dispenses,labOrdersCompleted}, pendingLabOrders, appointmentsSeries:[{date,count,completed}], planUsage:{seatsUsed,seatsTotal,utilizationPct,renewalDate}, recentAudit:[AuditRow]}` |
 | `GET /admin/users` | `staff.read` | — | `{items:[AdminUser]}` — legacy alias to AccessService.users |
 | `POST /admin/users` | `staff.manage` | `{fullName,email,role,password,title?,specialization?,registrationNo?,phone?,patientId?}` | `201 {user:AdminUser}` — legacy alias to AccessService.createUser |
 | `PATCH /admin/users/:id` | `staff.manage` | `{isActive?:boolean,role?:string,patientId?:string}` | `{user:AdminUser}` — legacy alias to AccessService.updateUser; revokes sessions on deactivate |
@@ -531,7 +532,7 @@ All routes require auth + capability. `staff.read` (read roles/users) · `roles.
 | `POST /access/users` | staff.manage | `AdminCreateUserRequest` incl optional `patientId` | `201 {user:AdminUser}`; creator becomes `manager_id` |
 | `PATCH /access/users/:id` | staff.manage | `{isActive?:boolean,role?:string,patientId?:string}` | `{user:AdminUser}`; role/patient link change is immediate + audited |
 
-`RoleDefinition`: `{id,key,name,description,level,permissions,homePath,isSystem,isActive,userCount,assignable,editable,createdAt,updatedAt}`. New role key = `custom-<8hex>`, system roles = is_system=1, immutable. Non-admin custom role rules: target level < actor level; every permission must be in the delegation ceiling; `admin.overview` can never be granted by non-wildcard. A role’s home path is computed from its grants by `homePathForPermissions` (admin overview → doctor dashboard → care/lab/pharmacy/reception/team/billing/patient → `/patients`). `POST/PATCH /admin/users` are legacy aliases to these methods.
+`RoleDefinition`: `{id,key,name,description,level,permissions,homePath,isSystem,isActive,userCount,assignable,editable,createdAt,updatedAt}`. New role key = `custom-<8hex>`, system roles = is_system=1, immutable. `AdminUser` also has `isPending`; non-wildcard team queries include role `pending` (sorted first) so a manager can approve within their level. `PATCH /access/users/:id` with a role for a pending account auto-activates it, sets `manager_id`, and audits `user.approved`; an `isActive`-only mutation of a pending signup returns 400 `ROLE_REQUIRED`. Non-admin custom role rules: target level < actor level; every permission must be in the delegation ceiling; `admin.overview` can never be granted by non-wildcard. A role’s home path is computed from its grants by `homePathForPermissions` (admin overview → doctor dashboard → care/lab/pharmacy/reception/team/billing/patient → `/patients`). `POST/PATCH /admin/users` are legacy aliases to these methods.
 
 ### 5.11 Intake vitals (`/intake`)
 
@@ -570,6 +571,7 @@ The patient id is always `req.auth.user.patientId` (from `users.patient_id`), ne
 | Path | App Router module → client workflow | Guard / allowed roles |
 |---|---|---|
 | `/login` | `app/login/page.tsx` | public; AuthProvider redirects to `user.homePath` if already signed in |
+| `/signup` | `app/signup/page.tsx` | public; collects a signup request, validates, shows pending confirmation |
 | `/` | `app/page.tsx` | auth → `user.homePath` (built-ins e.g. `/admin`, `/doctor`, `/team`, `/reception`, `/nurse`, `/pharmacy`, `/lab`, `/patient`) |
 | `/doctor` | `(app)/doctor/page.tsx` — DoctorToday | doctor.dashboard |
 | `/doctor/consult/[appointmentId]` | server wrapper → `ConsultClient` | doctor.dashboard |
@@ -648,7 +650,7 @@ The same Next page components and Nest service classes are also built by Vite
 hosting. Vite resolves `next/link` and `next/navigation` to HashRouter adapters;
 `@nestjs/common` to no-op DI decorators; `node:crypto` to a `randomUUID` shim;
 and `backend/src/{database/db,shared/auth}` to browser equivalents. The browser
-API router reuses the 48 operations (41 paths) against an sql.js database seeded from the
+API router reuses the 49 operations (42 paths) against an sql.js database seeded from the
 real `seedDemo()` output, persists to localStorage after every request, and
 keeps the user id in a separate localStorage session key. The local demo bar
 shows this boundary and can reset the DB to seed. Full details and limitations:
@@ -731,6 +733,6 @@ Seed insert order respects FKs and sets `next_patient_seq = 17`. Seed functions 
 - `makeWorld()` opens a fresh in-memory DB (`openDb(':memory:')`), seeds it and compiles the real dynamic `AppModule.register(db, config)` with `Test.createTestingModule(...).compile()`; `app.init()` boots Nest without listening. `loginAs(app, role)` uses Supertest agents to retain cookies per role. No real ports.
 - `openDb` returns a synchronous `DatabaseSync`. Routes are synchronous DB operations; no async race inside transaction.
 - Deterministic timestamps from DB for assertions; date-relative seed. `seedDemo(db, date)` supports a fixed date where needed; today's clinic date is used by default.
-- Tests span 12 files: auth/RBAC, access hierarchy, role lanes, role migration, patient registration/booking, consultation draft/finalize, closed loops (lab/pharmacy/nurse), admin/notifications, OpenAPI, validation, config and architecture. Actual TDD + verification log is in [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md).
+- Tests span 13 files: auth/RBAC, signup, access hierarchy, role lanes, role migration, patient registration/booking, consultation draft/finalize, closed loops (lab/pharmacy/nurse), admin/notifications, OpenAPI, validation, config and architecture. Actual TDD + verification log is in [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md).
 - Browser tests start a fresh E2E DB (`data/e2e.db`) and spawn the **built** API (`scripts/e2e-api.ts`) on `:8787` plus `next start -p 3100`; selectors rely on `data-testid` only for demo-role tiles where text is dynamic. `npm run build` is a prerequisite.
 - Manual review: use real Chrome at desktop and mobile widths, walk the cross-role journey with screenshots; improve hierarchy/flow after inspection.

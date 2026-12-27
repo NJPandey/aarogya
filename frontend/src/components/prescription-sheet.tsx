@@ -9,6 +9,7 @@ import type { VisitFull } from '@/lib/types';
 function vitalRows(visit: VisitFull): Array<{ label: string; value: string }> {
   const v = visit.vitals;
   const rows: Array<{ label: string; value: string }> = [];
+  if (!v) return rows;
   if (v.bpSystolic && v.bpDiastolic) rows.push({ label: 'BP', value: `${v.bpSystolic}/${v.bpDiastolic} mmHg` });
   if (v.pulse) rows.push({ label: 'Pulse', value: `${v.pulse} /min` });
   if (v.temperatureC) rows.push({ label: 'Temp', value: `${v.temperatureC} °C` });
@@ -28,7 +29,12 @@ export function PrescriptionSheet({ visit }: { visit: VisitFull }) {
     { category: 'exercise', heading: 'Exercise' },
     { category: 'food', heading: 'Food plan' },
   ];
-  const hasPlan = visit.planItems.length > 0;
+  const diagnoses = visit.diagnoses ?? [];
+  const medicines = visit.medicines ?? [];
+  const labOrders = visit.labOrders ?? [];
+  const planItems = visit.planItems ?? [];
+  const allergies = patient.allergies ?? [];
+  const hasPlan = planItems.length > 0;
   const finalized = visit.status === 'finalized';
 
   return (
@@ -78,31 +84,33 @@ export function PrescriptionSheet({ visit }: { visit: VisitFull }) {
         </div>
       </section>
 
-      {patient.allergies.length > 0 && (
+      {allergies.length > 0 && (
         <div className="rx-allergy">
           <strong>Allergies:</strong>{' '}
-          {patient.allergies
+          {allergies
             .map((allergy) => `${allergy.allergen}${allergy.reaction ? ` (${allergy.reaction})` : ''}`)
             .join(' · ')}
         </div>
       )}
 
       <section className="rx-section rx-summary">
-        <div>
-          <h3>Presenting complaint</h3>
-          <p>
-            {visit.chiefComplaint || 'Not recorded'}
-            {visit.duration ? ` · ${visit.duration}` : ''}
-            {visit.severity !== null ? ` · severity ${visit.severity}/10` : ''}
-          </p>
-        </div>
+        {visit.chiefComplaint !== undefined && (
+          <div>
+            <h3>Presenting complaint</h3>
+            <p>
+              {visit.chiefComplaint || 'Not recorded'}
+              {visit.duration ? ` · ${visit.duration}` : ''}
+              {visit.severity !== null ? ` · severity ${visit.severity}/10` : ''}
+            </p>
+          </div>
+        )}
         <div>
           <h3>Diagnosis</h3>
-          {visit.diagnoses.length === 0 ? (
+          {diagnoses.length === 0 ? (
             <p className="rx-muted">No diagnosis recorded</p>
           ) : (
             <ul className="rx-diagnoses">
-              {visit.diagnoses.map((diagnosis) => (
+              {diagnoses.map((diagnosis) => (
                 <li key={diagnosis.id}>
                   <code>{diagnosis.code}</code>
                   <span>{diagnosis.name}</span>
@@ -137,7 +145,7 @@ export function PrescriptionSheet({ visit }: { visit: VisitFull }) {
 
       <section className="rx-section">
         <h3>Medicines</h3>
-        {visit.medicines.length === 0 ? (
+        {medicines.length === 0 ? (
           <p className="rx-muted">No medicines prescribed.</p>
         ) : (
           <div className="rx-med-wrap">
@@ -152,7 +160,7 @@ export function PrescriptionSheet({ visit }: { visit: VisitFull }) {
                 </tr>
               </thead>
               <tbody>
-                {visit.medicines.map((medicine, index) => (
+                {medicines.map((medicine, index) => (
                   <tr key={medicine.id}>
                     <td>{index + 1}</td>
                     <td>
@@ -176,11 +184,11 @@ export function PrescriptionSheet({ visit }: { visit: VisitFull }) {
         )}
       </section>
 
-      {visit.labOrders.length > 0 && (
+      {labOrders.length > 0 && (
         <section className="rx-section">
           <h3>Investigations advised</h3>
           <ul className="rx-labs">
-            {visit.labOrders.map((lab) => (
+            {labOrders.map((lab) => (
               <li key={lab.id}>
                 <span>{lab.testName}</span>
                 {lab.priority === 'urgent' && <em>Urgent</em>}
@@ -196,7 +204,7 @@ export function PrescriptionSheet({ visit }: { visit: VisitFull }) {
           <h3>Lifestyle plan</h3>
           <div className="rx-plan">
             {planGroups.map((group) => {
-              const items = visit.planItems.filter((item) => item.category === group.category);
+              const items = planItems.filter((item) => item.category === group.category);
               if (items.length === 0) return null;
               return (
                 <div key={group.category}>

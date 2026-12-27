@@ -23,6 +23,7 @@ import {
 } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { AdminOverview } from '@/lib/types';
+import { seatOverage, seatOverageMessage, seatProgressValue } from '@/lib/seat-usage';
 import {
   Badge,
   EmptyState,
@@ -40,6 +41,7 @@ const ROLE_CHIPS: Array<{ key: keyof AdminOverview['staff']; label: string }> = 
   { key: 'nurses', label: 'Nurses' },
   { key: 'pharmacists', label: 'Pharmacy' },
   { key: 'lab', label: 'Lab' },
+  { key: 'other', label: 'Other roles' },
 ];
 
 function weekdayShort(date: string): string {
@@ -156,12 +158,18 @@ export default function AdminOverviewPage() {
                   className="membership-progress"
                   role="progressbar"
                   aria-label="Team seats in use"
-                  aria-valuenow={data.planUsage.seatsUsed}
+                  aria-valuenow={seatProgressValue(data.planUsage.seatsUsed, data.planUsage.seatsTotal)}
                   aria-valuemin={0}
                   aria-valuemax={data.planUsage.seatsTotal}
+                  aria-valuetext={`${data.planUsage.seatsUsed} of ${data.planUsage.seatsTotal} seats in use`}
                 >
                   <span style={{ width: `${Math.min(100, data.planUsage.utilizationPct)}%` }} />
                 </div>
+                {seatOverage(data.planUsage.seatsUsed, data.planUsage.seatsTotal) > 0 && (
+                  <p className="membership-overage" role="status">
+                    {seatOverageMessage(data.planUsage.seatsUsed, data.planUsage.seatsTotal)}
+                  </p>
+                )}
                 <div className="membership-foot">
                   <span className="membership-note">Demo billing · no payment is processed here</span>
                   <Link href="/team" className="btn btn-sm membership-action">

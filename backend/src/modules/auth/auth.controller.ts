@@ -11,6 +11,7 @@ import {
 import type { Request, Response } from 'express';
 import {
   ApiBody,
+  ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -21,7 +22,7 @@ import {
   ApiProtected,
   ApiValidationError,
 } from '../../shared/openapi.decorators';
-import { ApiErrorResponse, DemoLoginRequest, LoginRequest } from '../../shared/openapi.models';
+import { ApiErrorResponse, DemoLoginRequest, LoginRequest, SignupRequest } from '../../shared/openapi.models';
 import { AuthService } from './auth.service';
 
 @ApiTags('Auth')
@@ -37,6 +38,21 @@ export class AuthController {
   @ApiOkResponse({ description: 'Auth configuration safe to expose before sign-in.' })
   config() {
     return this.auth.getConfig();
+  }
+
+  @Public()
+  @Post('signup')
+  @HttpCode(201)
+  @ApiOperation({
+    summary: 'Request an account (public signup)',
+    description:
+      'Creates a pending, inactive account with no permissions. An admin/doctor/assistant must assign a role in Team & roles before sign-in is allowed. Duplicate email → 409 EMAIL_TAKEN.',
+  })
+  @ApiBody({ type: SignupRequest })
+  @ApiCreatedResponse({ description: 'Signup received; status is pending role assignment.' })
+  @ApiValidationError()
+  signup(@Body() body: SignupRequest) {
+    return this.auth.signup(body);
   }
 
   @Public()

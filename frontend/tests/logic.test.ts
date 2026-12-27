@@ -11,8 +11,10 @@ import {
 } from '../src/lib/access';
 import {
   addDaysISO,
+  appointmentTypeLabel,
   bmiLabel,
   dayDelta,
+  diagnosisCountLabel,
   followUpLabel,
   formatDate,
   formatLabResult,
@@ -22,6 +24,9 @@ import {
   patientMeta,
   shortName,
 } from '../src/lib/format';
+import { seatOverage, seatOverageMessage, seatProgressValue } from '../src/lib/seat-usage';
+import { commandEmptyHint } from '../src/lib/copy';
+import { fillEmptyVitalsFromIntake, type VitalsForm } from '../src/lib/vitals';
 import {
   auditActionLabel,
   auditIconName,
@@ -221,5 +226,81 @@ describe('audit language helpers', () => {
       { key: 'medicines', value: '2' },
       { key: 'role', value: 'doctor' },
     ]);
+  });
+});
+
+describe('fix-round copy, seat and intake-vitals helpers', () => {
+  it('uses diagnosis / diagnoses (not diagnosiss) and labels visit types', () => {
+    expect(diagnosisCountLabel(1)).toBe('1 diagnosis');
+    expect(diagnosisCountLabel(2)).toBe('2 diagnoses');
+    expect(appointmentTypeLabel('opd')).toBe('OPD');
+    expect(appointmentTypeLabel('daycare')).toBe('Day care');
+    expect(appointmentTypeLabel('followup')).toBe('Follow-up');
+  });
+
+  it('explains seat overage and clamps the progressbar value to the plan total', () => {
+    expect(seatOverage(16, 15)).toBe(1);
+    expect(seatOverage(15, 15)).toBe(0);
+    expect(seatProgressValue(16, 15)).toBe(15);
+    expect(seatProgressValue(15, 15)).toBe(15);
+    expect(seatProgressValue(9, 15)).toBe(9);
+    expect(seatOverageMessage(16, 15)).toMatch(/over plan by 1 seat/i);
+    expect(seatOverageMessage(16, 15)).toMatch(/overage/i);
+    expect(seatOverageMessage(18, 15)).toMatch(/3 seats/i);
+    expect(seatOverageMessage(15, 15)).toBe('');
+  });
+
+  it('only suggests patient search in the command palette when the role can search patients', () => {
+    expect(commandEmptyHint(true)).toBe('Try a patient name, phone or screen name.');
+    expect(commandEmptyHint(false)).toBe('Try a screen name.');
+    expect(commandEmptyHint(false)).not.toMatch(/patient name/i);
+  });
+
+  it('copies non-null intake vitals into empty fields only and never overwrites doctor input', () => {
+    const empty: VitalsForm = {
+      temperatureC: '',
+      bpSystolic: '',
+      bpDiastolic: '',
+      pulse: '',
+      respRate: '',
+      spo2: '',
+      weightKg: '',
+      heightCm: '',
+    };
+    const intake = {
+      temperatureC: 36.8,
+      bpSystolic: 148,
+      bpDiastolic: 94,
+      pulse: 88,
+      spo2: 97,
+      weightKg: 78,
+      heightCm: 172,
+    };
+    const all = fillEmptyVitalsFromIntake(empty, intake);
+    expect(all.changed).toBe(7);
+    expect(all.vitals).toMatchObject({
+      temperatureC: '36.8',
+      bpSystolic: '148',
+      bpDiastolic: '94',
+      pulse: '88',
+      spo2: '97',
+      weightKg: '78',
+      heightCm: '172',
+      respRate: '',
+    });
+
+    const doctorTyped: VitalsForm = { ...empty, pulse: '65', temperatureC: '37.2' };
+    const partial = fillEmptyVitalsFromIntake(doctorTyped, intake);
+    expect(partial.changed).toBe(5);
+    expect(partial.vitals.pulse).toBe('65');
+    expect(partial.vitals.temperatureC).toBe('37.2');
+    expect(partial.vitals.bpSystolic).toBe('148');
+
+    const none = fillEmptyVitalsFromIntake(
+      { ...all.vitals },
+      { ...intake, weightKg: null, heightCm: null },
+    );
+    expect(none.changed).toBe(0);
+    expect(none.vitals).toEqual(all.vitals);
   });
 });

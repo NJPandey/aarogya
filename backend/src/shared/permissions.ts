@@ -174,7 +174,7 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
     description:
       'Diagnostics lane. Views patient details and doctor-prescribed tests, collects/processes samples, uploads released results and sees waiting/turnaround time.',
     level: 40,
-    permissions: ['patients.read', 'patients.clinical.read', 'labs.read', 'labs.manage'],
+    permissions: ['patients.read', 'labs.read', 'labs.manage'],
     homePath: '/lab',
   },
   {

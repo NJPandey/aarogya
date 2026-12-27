@@ -36,12 +36,15 @@ export class VisitsController {
   @Get(':id')
   @RequirePermissions('visits.read')
   @ApiOperation({
-    summary: 'Read a visit',
+    summary: 'Read a visit (clinical record or prescription-only projection)',
     description:
-      'Doctors can read any visit in their clinic; nurse/pharmacist can read finalized records only. Drafts are not exposed to them.',
+      'Doctors can read any visit in their clinic; nurse/pharmacist can read finalized records only. Drafts are not exposed to them. A reader with visits.read but no patients.clinical.read (the pharmacist lane) receives only the prescription-safe projection: demographics, allergies, diagnoses, medicines and instructions; history/examination/clinical notes, vitals, labs and previous-visit context are omitted.',
   })
   @ApiParam({ name: 'id', example: 'visit-123' })
-  @ApiOkResponse({ description: 'Full visit, patient header and previous-visit context.' })
+  @ApiOkResponse({
+    description:
+      'Full visit for clinical readers; narrow prescription projection for non-clinical readers. Previous-visit context is included only for visits.write.',
+  })
   @ApiNotFoundError()
   get(@Req() req: Request, @Param('id') id: string) {
     return this.visits.get(req.auth!, id);

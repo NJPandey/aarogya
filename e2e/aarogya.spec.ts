@@ -63,6 +63,7 @@ test('unauthenticated staff are sent to sign in with every demo role visible', a
     await expect(page.getByTestId(`demo-role-${role}`)).toBeVisible();
   }
   await expect(page.locator('.login-hero')).toContainText('Every patient’s story');
+  await expect(page.getByRole('link', { name: /Create an account/ })).toBeVisible();
 });
 
 test('doctor reviews Sunita’s story, completes the consultation, and prints the prescription', async ({
@@ -634,4 +635,58 @@ test('the patient portal shows only Sunita’s own prescriptions, released labs 
 
   await page.goto(appUrl('/patients'), { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: /This desk isn.t part of your workspace/ })).toBeVisible();
+});
+
+
+test('public signup waits for role approval, then the new account signs in to its assigned lane', async ({ page }) => {
+  const signup = {
+    name: 'Rhea Signup E2E',
+    email: 'rhea.signup.e2e@aarogya.health',
+    phone: '9876543210',
+    password: 'StrongPass@1',
+  };
+  await page.goto(appUrl('/login'), { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: /Create an account/ }).click();
+  await page.waitForURL(/\/signup$/);
+  await expect(page.locator('h1')).toContainText('One account');
+  await page.getByLabel('Full name').fill(signup.name);
+  await page.getByLabel('Work email').fill(signup.email);
+  await page.getByLabel('Mobile number').fill(signup.phone);
+  await page.getByLabel('Password', { exact: true }).fill(signup.password);
+  await page.getByLabel('Confirm password').fill(signup.password);
+  await page.getByRole('button', { name: /Create account request/ }).click();
+  await expect(page.getByRole('heading', { name: 'Your signup is pending.' })).toBeVisible();
+  await expect(page.locator('body')).toContainText(signup.email);
+  await expect(page.locator('body')).not.toContainText('Demo role');
+
+  await page.getByRole('link', { name: /Back to sign in/ }).click();
+  await page.getByLabel('Work email').fill(signup.email);
+  await page.getByLabel('Password', { exact: true }).fill(signup.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.locator('.login-error')).toContainText('waiting for a clinic manager to assign your role');
+
+  await page.getByTestId('demo-role-admin').click();
+  await page.waitForURL(/\/admin$/);
+  await page.goto(appUrl('/team'), { waitUntil: 'networkidle' });
+  const pendingRow = page.locator('.team-row').filter({ hasText: signup.name });
+  await expect(pendingRow).toContainText('Pending signup');
+  await expect(pendingRow).toContainText('Awaiting approval');
+  await pendingRow.getByRole('button', { name: `Assign role for ${signup.name}` }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: `Approve signup for ${signup.name}` })).toBeVisible();
+  await dialog.getByLabel('Role').selectOption('doctor');
+  await dialog.getByRole('button', { name: 'Approve & assign role' }).click();
+  await expect(page.getByText(`${signup.name} approved as Doctor`)).toBeVisible();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator('.team-row').filter({ hasText: signup.name })).toContainText('Doctor');
+  await snap(page, '38-signup-approved.png', true);
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(/\/login$/);
+  await page.getByLabel('Work email').fill(signup.email);
+  await page.getByLabel('Password', { exact: true }).fill(signup.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/doctor$/, { timeout: 25_000 });
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.locator('.nav-item').filter({ hasText: 'Team & roles' })).toBeVisible();
 });

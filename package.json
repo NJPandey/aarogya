@@ -1,6 +1,6 @@
 {
   "name": "aarogya-os",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "AarogyaOS — the calm, connected multi-role OPD workspace. NestJS API + Next.js web app.",

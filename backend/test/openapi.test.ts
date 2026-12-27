@@ -61,16 +61,18 @@ describe('OpenAPI 3.1 contract and Swagger UI', () => {
     expect(doc.components.schemas).toHaveProperty('CreateRoleRequest');
     expect(doc.components.schemas).toHaveProperty('CreateReceiptRequest');
     expect(doc.components.schemas).toHaveProperty('IntakeVitalsRequest');
+    expect(doc.components.schemas).toHaveProperty('SignupRequest');
+    expect(doc.paths['/api/auth/signup']?.post).toBeTruthy();
 
     // Release 1.3 live contract: 41 paths / 48 operations.
     const httpMethods = new Set(['get', 'post', 'put', 'patch', 'delete']);
-    expect(Object.keys(doc.paths)).toHaveLength(41);
+    expect(Object.keys(doc.paths)).toHaveLength(42);
     expect(
       Object.values(doc.paths).reduce(
         (count: number, path: any) => count + Object.keys(path).filter((method) => httpMethods.has(method)).length,
         0,
       ),
-    ).toBe(48);
+    ).toBe(49);
     for (const path of [
       '/api/access/roles',
       '/api/access/users',

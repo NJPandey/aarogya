@@ -282,23 +282,64 @@ describe('doctor overview and consultation lifecycle', () => {
       (await rohan.post(`/api/visits/${visit.id}/finalize`).send(makeDraft())).status,
     ).toBe(403);
 
-    const fin = await doctor.post(`/api/visits/${visit.id}/finalize`).send(makeDraft());
+    const doctorNote = 'Doctor-only clinical reasoning.';
+    const draft = makeDraft();
+    draft.diagnoses[0].notes = doctorNote;
+    const fin = await doctor.post(`/api/visits/${visit.id}/finalize`).send(draft);
     expect(fin.status).toBe(200);
 
     const nurseRes = await nurse.get(`/api/visits/${visit.id}`);
     expect(nurseRes.status).toBe(200);
     expect(nurseRes.body.visit.medicines[0].drugName).toBe('Metformin');
     expect(nurseRes.body.visit.diagnoses[0].code).toBe('E11.9');
+    expect(nurseRes.body.visit.historyNotes).toContain('irregular meal timings');
+    expect(nurseRes.body.visit.vitals.bpSystolic).toBe(132);
+    expect(nurseRes.body.visit.labOrders.length).toBeGreaterThan(0);
     expect(nurseRes.body.visit.previousVisit).toBeUndefined();
 
     const phRes = await pharmacist.get(`/api/visits/${visit.id}`);
     expect(phRes.status).toBe(200);
     expect(phRes.body.visit.clinic.name).toContain('Aarogya');
     expect(phRes.body.visit.appointment.tokenNo).toBeGreaterThan(0);
+    expect(phRes.body.visit.medicines[0].drugName).toBe('Metformin');
+    expect(phRes.body.visit.diagnoses[0]).toMatchObject({ code: 'E11.9', type: 'primary' });
+    expect(phRes.body.visit.patient.allergies[0].allergen).toBe('Penicillin');
+    // The narrowed prescription view has no clinical narrative, vitals,
+    // lab results, diagnosis notes, previous visit or contact extras.
+    expect(phRes.body.visit.historyNotes).toBeUndefined();
+    expect(phRes.body.visit.examinationNotes).toBeUndefined();
+    expect(phRes.body.visit.clinicalNotes).toBeUndefined();
+    expect(phRes.body.visit.chiefComplaint).toBeUndefined();
+    expect(phRes.body.visit.vitals).toBeUndefined();
+    expect(phRes.body.visit.labOrders).toBeUndefined();
+    expect(phRes.body.visit.previousVisit).toBeUndefined();
+    expect(phRes.body.visit.diagnoses[0].notes).toBeUndefined();
+    expect(phRes.body.visit.patient.phone).toBeUndefined();
+    expect(phRes.body.visit.patient.dateOfBirth).toBeUndefined();
+    expect(phRes.body.visit.patient.address).toBeUndefined();
+    expect(phRes.body.visit.patient.emergencyContactPhone).toBeUndefined();
+    expect(phRes.body.visit.patient.conditions).toBeUndefined();
+    const phText = JSON.stringify(phRes.body);
+    expect(phText).not.toContain('Glycaemic control');
+    expect(phText).not.toContain('No pedal edema');
+    expect(phText).not.toContain('irregular meal timings');
+    expect(phText).not.toContain(doctorNote);
+
+    // Clinical readers (doctor/nurse/assistant) still receive the full record.
+    const docRes = await doctor.get(`/api/visits/${visit.id}`);
+    expect(docRes.status).toBe(200);
+    expect(docRes.body.visit.historyNotes).toContain('irregular meal timings');
+    expect(docRes.body.visit.vitals.bpSystolic).toBe(132);
+    expect(docRes.body.visit.labOrders.length).toBeGreaterThan(0);
+    expect(docRes.body.visit.diagnoses[0].notes).toBe(doctorNote);
+    expect(nurseRes.body.visit.diagnoses[0].notes).toBe(doctorNote);
+    const assistantRes = await assistant.get(`/api/visits/${visit.id}`);
+    expect(assistantRes.status).toBe(200);
+    expect(assistantRes.body.visit.examinationNotes).toContain('No pedal edema');
+    expect(assistantRes.body.visit.labOrders.length).toBeGreaterThan(0);
 
     expect((await lab.get(`/api/visits/${visit.id}`)).status).toBe(403);
     expect((await reception.get(`/api/visits/${visit.id}`)).status).toBe(403);
-    expect((await assistant.get(`/api/visits/${visit.id}`)).status).toBe(200);
     expect((await admin.get(`/api/visits/${visit.id}`)).status).toBe(200);
     expect((await doctor.get('/api/visits/not-a-visit')).status).toBe(404);
   });

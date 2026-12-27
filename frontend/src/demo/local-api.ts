@@ -30,6 +30,7 @@ import { Validator, requireBody } from '../../../backend/src/shared/validation';
 
 import { nowIso, wrapSqlJsDatabase, type Db } from '@/lib/demo/db';
 import {
+  hashPassword,
   loadUserByEmail,
   loadUserById,
   pickDemoUserId,
@@ -248,6 +249,51 @@ function authConfig(c: RouteContext) {
   };
 }
 
+function authSignup(c: RouteContext) {
+  const body = requireBody(c.body);
+  const v = new Validator();
+  const fullName = v.str(body.fullName, 'fullName', { min: 2, max: 120 });
+  const email = v.email(body.email);
+  const phone = v.phone(body.phone, 'phone');
+  const password = v.str(body.password, 'password', { min: 8, max: 200 });
+  v.assert();
+  const clinic = c.engine.db
+    .prepare('SELECT id FROM clinics ORDER BY rowid LIMIT 1')
+    .get() as { id?: string } | undefined;
+  if (!clinic?.id) throw new AppError(503, 'CLINIC_NOT_READY', 'Clinic setup is not complete yet.');
+  const existing = c.engine.db
+    .prepare('SELECT id FROM users WHERE lower(email) = lower(?)')
+    .get(email);
+  if (existing) {
+    throw new AppError(
+      409,
+      'EMAIL_TAKEN',
+      'An account with this email already exists. Sign in or use another email.',
+    );
+  }
+  const id = crypto.randomUUID();
+  c.engine.db
+    .prepare(
+      `INSERT INTO users
+         (id, clinic_id, full_name, email, password_hash, role, phone, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, 'pending', ?, 0, ?)`,
+    )
+    .run(id, clinic.id, fullName, email, hashPassword(password), phone, nowIso());
+  writeAudit(
+    c.engine.db,
+    { clinicId: clinic.id, userId: null, role: null },
+    'auth.signup_requested',
+    'user',
+    id,
+    { email, fullName },
+  );
+  return {
+    status: 'pending',
+    email,
+    message: 'Signup received. A clinic manager must assign your role before you can sign in.',
+  };
+}
+
 function authLogin(c: RouteContext) {
   const body = requireBody(c.body);
   const v = new Validator();
@@ -255,7 +301,17 @@ function authLogin(c: RouteContext) {
   const password = v.str(body.password, 'password', { max: 200 });
   v.assert();
   const row = loadUserByEmail(c.engine.db, email);
-  if (!row || Number(row.is_active) !== 1 || !verifyPassword(password, row.password_hash)) {
+  if (!row || !verifyPassword(password, row.password_hash)) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+  }
+  if (Number(row.is_active) !== 1) {
+    if (row.role === 'pending') {
+      throw new AppError(
+        403,
+        'SIGNUP_PENDING',
+        'Your signup is waiting for a clinic manager to assign your role.',
+      );
+    }
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
   }
   c.engine.db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), row.id);
@@ -302,6 +358,7 @@ function dispatch(c: RouteContext): unknown {
     return { status: 'ok', db: 'ok', time: nowIso(), service: 'aarogya-os' };
   }
   if (method === 'GET' && path === '/auth/config') return authConfig(c);
+  if (method === 'POST' && path === '/auth/signup') return authSignup(c);
   if (method === 'POST' && path === '/auth/login') return authLogin(c);
   if (method === 'POST' && path === '/auth/demo') return authDemo(c);
   if (method === 'GET' && path === '/auth/me') return { user: requireAuth(auth).user };

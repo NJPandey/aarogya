@@ -51,7 +51,7 @@ E2E_STATIC_DEMO=1 E2E_SHOTS_DIR=/tmp/aarogya-pages-shots \
   npx playwright test -c playwright.demo.config.ts
 ```
 
-Expected: 15 passed. Then verify a fresh browser context can login, edit a
+Expected: 16 passed. Then verify a fresh browser context can login, edit a
 draft, reload and see the change; click Reset demo and confirm the seed text is
 back; ensure no request to `/api`. Never call the browser demo “production” —
 use Docker/GHCR for the secure multi-user clinic.

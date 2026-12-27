@@ -10,7 +10,7 @@
 | Surface | Status |
 |---|---|
 | Local production build | **Running and verified** — `http://127.0.0.1:3000` (Next + Nest, seeded demo DB) |
-| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 56 backend + 29 frontend + 13 Next/Nest Playwright + 15 static-Pages Playwright checks; coverage thresholds pass |
+| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 61 backend + 34 frontend + 14 Next/Nest Playwright + 16 static-Pages Playwright checks; coverage thresholds pass |
 | Source repo + GitHub Actions | Public [NJPandey/aarogya](https://github.com/NJPandey/aarogya) · [Actions](https://github.com/NJPandey/aarogya/actions) — **10-job** CI/CD pipeline (lint → tests → build → E2E → Docker/GHCR → Pages) |
 | GHCR container image | `ghcr.io/njpandey/aarogya:latest` + `:<git-sha>`; built and container-smoke-tested by the workflow |
 | GitHub Pages interactive demo | **Live:** https://njpandey.github.io/aarogya/ — full Vite app with browser-local sql.js SQLite + localStorage; built in Docker `pages-artifact`, deployed by `deploy-pages`; legacy tour at `/tour/` |
@@ -23,7 +23,7 @@ CI builds this reproducible Docker Pages artifact for the public demo while
 the runnable NestJS + Next.js + SQLite image goes to GHCR. Turning the
 `deploy.yml` host hook on is the one remaining step for a full-stack public
 URL; no hosting account credentials were available in the build environment.
-Current release: **1.3.0** (`CHANGELOG.md`; all three package manifests aligned,
+Current release: **1.4.0** (`CHANGELOG.md`; all three package manifests aligned,
 enforced by `npm run version:check`). Full demo architecture and limits:
 [09-PAGES-DEMO.md](09-PAGES-DEMO.md).
 
@@ -227,7 +227,7 @@ Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded server DB (13 journeys) **and a Vite Pages build (15 checks, Chromium)** → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built interactive GitHub Pages demo → 10 curl-smoke the live Pages URL |
+| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded server DB (14 journeys) **and a Vite Pages build (16 checks, Chromium)** → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built interactive GitHub Pages demo → 10 curl-smoke the live Pages URL |
 | `deploy.yml` | manual `workflow_dispatch` | environment `production`: validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, calls the host deploy hook, polls `/api/health` up to 10 min, runs `scripts/smoke.mjs` |
 | `release.yml` | tag `v*` | lint/typecheck/tests/build, source tarball + SHA-256, GitHub Release notes |
 
@@ -248,7 +248,7 @@ report/screens and test-results (always). Artifacts expire in 3–14 days.
    - `next start -p 3100` → `/api` rewrites to `:8787`.
 3. The serial journey (eight built-in roles + a custom delegated role) runs in ~47 s. Server logs are piped on failure.
 4. `npm run build:pages` then builds the static Vite demo; `npm run test:e2e:pages`
-   runs the same 13 journeys plus 2 auth/persistence/reset checks (15 total, ~45 s)
+   runs the same 14 journeys plus 2 auth/persistence/reset checks (16 total, ~45 s)
    against `scripts/static-demo-server.mjs` on `:4174`.
 
 `npm run build` must precede server E2E because its webserver uses compiled API + `.next`.

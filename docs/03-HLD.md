@@ -96,7 +96,7 @@ In production, place Caddy/Nginx in front of `:3000` for HTTPS and set `COOKIE_S
 |---|---|---|---|
 | `CoreModule` | — | — | global DB + config tokens |
 | `MetaModule` | `MetaController` | — | public `/api/health` |
-| `AuthModule` | `AuthController` | `AuthService` | login, demo login, config, me, logout; scrypt, sessions, login throttle |
+| `AuthModule` | `AuthController` | `AuthService` | signup request (pending account), login, demo login, config, me, logout; scrypt, sessions, login throttle |
 | `AccessModule` | `AccessController` | `AccessService` | capability catalogue, custom roles, hierarchy-scoped team list, delegated account creation/role change |
 | `PatientsModule` | `PatientsController`, `SearchController` | `PatientsService` | patient registration, duplicate guard, permission-projected list/detail/360°, global search |
 | `AppointmentsModule` | `ReceptionController`, `AppointmentsController` | `AppointmentsService` | reception board, booking slots/tokens, check-in/cancel, start-consult (idempotent draft creation) |
@@ -217,7 +217,7 @@ Seed data is deterministic and synthetic (16 patients, 20 visits, 10 appointment
 | Passwords | Node `scrypt` (random salt, 64-byte derived key), timing-safe compare; hashes never serialized; min 8 chars for new accounts |
 | Sessions | 256-bit random token in HttpOnly, SameSite=Lax cookie (`Secure` when `COOKIE_SECURE=true`), SHA-256 hash stored server-side, 7-day expiry; logout deletes; deactivation deletes sessions and lookup joins `is_active=1` |
 | Authorization | Global Nest guards: `AuthGuard` for session (skips `@Public()`), `PermissionsGuard` for `@RequirePermissions(capability)`; 27 capabilities across eight built-in roles + custom roles; `*` only for admin; levels enforce strict delegation; service ownership checks (doctor edits only own draft, portal uses session `patient_id`, team scope self+lower) |
-| Projection safety | Reception patient payload omits allergies/conditions/visits/labs; doctor/lab/nurse get clinical scope by permission; patient portal filters to own final records via session link; admin is explicitly wildcard after 1.3; admin overview still aggregate-only. Notifications go to capability holders (`notifyPermission`), not fixed role names |
+| Projection safety | Reception patient payload omits allergies/conditions/visits/labs; only `patients.clinical.read` holders get clinical chart data. Lab loses clinical read and appointments (demographics only; tests come from `/lab/orders`); pharmacist `visits.read` is a narrow prescription projection (no notes/vitals/labs). Patient portal is session-bound to own final records; admin is wildcard; admin overview aggregate-only. Notifications go to capability holders (`notifyPermission`). |
 | Input validation | field-level `Validator` collectors (types, ranges, enum, dates, phone, slots, duplicate detection), limits on arrays/notes; consistent error envelope |
 | SQL injection | all SQL via prepared statements / bound params; no dynamic untrusted SQL |
 | CSRF/XSS | SameSite=Lax cookies; JSON-only writes; no CORS wildcard; React escaping; Helmet security headers; `X-Frame-Options: DENY` |
@@ -227,6 +227,15 @@ Seed data is deterministic and synthetic (16 patients, 20 visits, 10 appointment
 | Privacy | no analytics SDK/tracker; fonts self-hosted; synthetic demo data only; no patient data sent to third parties |
 
 Demo-mode safeguards: `DEMO_MODE=false` hides tiles and rejects `/auth/demo`; `SEED_DEMO=false` + `ADMIN_EMAIL`/`ADMIN_PASSWORD` bootstraps a single founder account. Production deploy checklist is in [07-DELIVERY-AND-OPERATIONS.md](07-DELIVERY-AND-OPERATIONS.md).
+
+### Public signup & approval
+
+`/signup` is public and writes an inactive account with role `pending` and no
+permissions. Login stays denied with a specific `SIGNUP_PENDING` response. An
+admin/doctor/assistant with `staff.manage` sees pending requests first in
+**Team & roles**, opens **Assign role**, and chooses a role below their level;
+approval sets `is_active=1`, `manager_id` and an audited `user.approved`
+event. Pending accounts are excluded from staff/seat counts until approved.
 
 ### RBAC matrix (enforced by API guards + client route guard for UX)
 
@@ -241,14 +250,14 @@ matrix, custom-role rules and per-role runbooks are in
 | Audit read | Admin, Doctor |
 | Team read/manage + role builder | Admin, Doctor, Assistant |
 | Doctor OPD dashboard | Doctor |
-| Patients read | Doctor, Assistant, Receptionist, Nurse, Lab |
+| Patients read (identity/registration) | Doctor, Assistant, Receptionist, Nurse, Lab |
 | Patients create | Doctor, Assistant, Receptionist |
-| Clinical notes/allergies/prescriptions | Doctor, Assistant, Nurse, Lab |
+| Clinical notes/allergies/prescriptions (`patients.clinical.read`) | Doctor, Assistant, Nurse |
 | Appointments read | Doctor, Assistant, Receptionist, Nurse |
 | Appointments manage (book/check-in/cancel) | Doctor, Assistant, Receptionist |
 | Start a consultation (`appointments.consult`) | Doctor (plus admin wildcard) |
 | Intake vitals read/record | Doctor, Assistant, Receptionist, Nurse |
-| Visits read | Doctor, Assistant, Nurse, Pharmacist (finalized only except doctor draft) |
+| Visits read | Doctor, Assistant, Nurse (full for permitted roles); Pharmacist gets a narrow finalized-prescription projection |
 | Visits write / finalize | Doctor (own draft) |
 | Lab worklist / result release | Doctor, Lab |
 | Pharmacy / inventory | Doctor, Pharmacist |
@@ -260,6 +269,10 @@ matrix, custom-role rules and per-role runbooks are in
 check the user’s permission array (never a hard-coded role); a direct URL also
 shows the calm Forbidden panel. The API is always authoritative.
 
+### Verification and delivery
+
+- **This repo:** npm workspaces `backend/` + `frontend/` (release **1.4.0**). `npm run ci` = lint → typecheck → tests → build. Tests: **61** backend (44 integration/migration + 7 domain unit + 4 config + 3 architecture checks + 3 OpenAPI contract), **34** frontend (17 logic + 17 React Testing Library component/UI), **14** Playwright browser journeys across the eight built-in roles and custom delegation, plus **16** static GitHub Pages demo E2E checks. V8 coverage thresholds: 70% statements, 60% branches, 70% functions, 70% lines. Full matrix in [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md); multi-agent simulation and fix cycle in [12-HOSPITAL-SIMULATION-REPORT.md](12-HOSPITAL-SIMULATION-REPORT.md).
+- **GitHub Actions** (`.github/workflows/ci-cd.yml`, modelled on Spendwise CI/CD): 10 jobs — lint, typecheck, dependency/security checks, backend unit/integration tests with coverage, frontend logic + RTL component tests with coverage, full build + Pages bundle, Playwright E2E (14 Next/Nest journeys + 16 static Pages checks), then on `main`: GHCR image push with container smoke, **GitHub Pages deploy** (`deploy-pages@v5`) of the Docker-built Vite app, and a live Pages smoke curl. The **Pages demo is fully interactive** but uses browser-local sql.js + localStorage (reusing the Next pages and Nest services); it is not the multi-user server. The runnable clinic image goes to `ghcr.io/<owner>/<repo>`. See [09-PAGES-DEMO.md](09-PAGES-DEMO.md). Swagger/OpenAPI 3.1 is served at `/api/docs` and `/api/openapi.json`.
 - **Local demo:** `npm run build && npm start` → web `http://127.0.0.1:3000`; login page demo tiles or seeded email/password (`Aarogya@2026`). 
 - **Data ops:** `npm run db:reset` (removes and reseeds demo DB via `VACUUM`-safe reset) and `npm run backup` (SQLite `VACUUM INTO backups/aarogya-<timestamp>.db`). Document daily cron/backup retention and off-host copy for production.
 - **Observability:** `/api/health`; Nest startup route table logs; request bodies/passwords are never logged; `audit_logs` is the clinic-side activity ledger; external telemetry is intentionally absent.

@@ -139,7 +139,7 @@ export interface PatientDetail {
     conditions?: Condition[];
     stats: PatientStats;
   };
-  appointments: Appointment[];
+  appointments?: Appointment[];
   visits?: VisitSummary[];
   labs?: LabOrder[];
   daycareSessions?: DaycareSession[];
@@ -560,6 +560,7 @@ export interface AdminUser {
   role: Role;
   roleName: string;
   roleLevel: number;
+  isPending: boolean;
   title: string | null;
   specialization: string | null;
   registrationNo: string | null;
@@ -604,6 +605,7 @@ export interface AdminOverview {
     pharmacists: number;
     lab: number;
     admins: number;
+    other: number;
   };
   totalPatients: number;
   last7Days: {

@@ -219,7 +219,8 @@ The visual language is **“warm clinical calm”** — the airy, premium confid
 - **R2 — Closed loops:** lab, pharmacy/inventory, day care, notifications, admin/audit.
 - **R3 — Delight & hardening:** command palette, dark theme, responsive polish, human E2E review, accessibility, performance, backups.
 - **R4 — Role graph + patient-facing lanes (1.3):** permission-based hierarchical roles, assistant delegation, custom roles, reception intake vitals, payment receipts, lab waiting times, patient portal, migration.
-- **Next (not built):** WhatsApp/ABHA, multi-branch, offline sync, public sign-up.
+- **R5 — Public signup request + manager role approval (1.4):** `/signup` creates an inactive pending account; admin/doctor/assistant approve within level rules.
+- **Next (not built):** WhatsApp/ABHA, multi-branch, offline sync, password reset/email verification.
 
 ## 13. Definition of done for this build
 

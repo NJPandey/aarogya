@@ -494,7 +494,10 @@ export function getPatientDetail(db: Db, patientId: string, user: PublicUser): a
   stats.nextAppointmentDate = upcoming[0]?.appointment_date ?? null;
   patient.stats = stats;
 
-  const result: any = { patient, appointments };
+  const result: any = { patient };
+  // Appointment history needs appointments.read, not just patients.read
+  // (labs can see demographics without receiving the clinic schedule).
+  if (hasPermission(user, 'appointments.read')) result.appointments = appointments;
   if (clinicalAccess) {
     result.visits = visitRows
       .filter((v) => (hasPermission(user, 'visits.write') ? true : v.status === 'finalized'))

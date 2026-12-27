@@ -123,6 +123,16 @@ export function patientMeta(age: number, gender: string): string {
   return `${age} yrs · ${genderLabel(gender)}`;
 }
 
+export function diagnosisCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'diagnosis' : 'diagnoses'}`;
+}
+
+export function appointmentTypeLabel(type: string): string {
+  if (type === 'daycare') return 'Day care';
+  if (type === 'followup') return 'Follow-up';
+  return 'OPD';
+}
+
 export function bmiLabel(weightKg: number | null, heightCm: number | null): number | null {
   if (!weightKg || !heightCm) return null;
   return Math.round((weightKg / Math.pow(heightCm / 100, 2)) * 10) / 10;

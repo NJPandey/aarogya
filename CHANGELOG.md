@@ -4,6 +4,81 @@ All notable changes to AarogyaOS are recorded here. Versions follow
 [Semantic Versioning](https://semver.org/); the root, `backend/` and `frontend/`
 package versions stay aligned.
 
+## [1.4.0] — 2026-12-27
+
+### Added
+
+- **Real public signup page at `/signup`** with a visible “Create an account”
+  link from the login page. Collects full name, work email, mobile number,
+  password + confirmation, validates the same rules as the API, and shows a
+  clear pending state after submission.
+- **`POST /api/auth/signup`** creates a clinic-scoped, inactive account with
+  role `pending` and no capabilities. Duplicate email → 409 `EMAIL_TAKEN`;
+  unknown / invalid fields → 400; passwords use the normal scrypt hash.
+- **Pending-approval workflow.** Signing in before approval now returns a
+  specific 403 `SIGNUP_PENDING` message instead of looking like a wrong
+  password. Admin/doctor/assistant (within level rules) see pending signups
+  first in **Team & roles**, open **Assign role**, choose an eligible role and
+  approve. Approval activates the account, sets `manager_id` to the approver,
+  applies `user.approved` audit, and the new user signs in normally.
+- Pending signups are excluded from staff seat/overview counts until approved.
+  `AdminUser`/`Team` expose `isPending`; the approval modal explains that the
+  signup has no access yet. A pending account cannot be silently activated or
+  assigned an admin/same-level role.
+- **Tests:** `backend/test/signup.test.ts` (3 tests) covers the happy path,
+  role-level limits for doctor/assistant approval and validation/duplicates.
+  Totals after the role-simulation fix cycle are backend **61** tests (13 files),
+  frontend **34**, Next/Nest E2E **14**, static Pages E2E **16**; OpenAPI has
+  **42 paths / 49 operations**.
+- E2E browser journey: login link → signup form → pending confirmation →
+  blocked pending sign-in → admin approval → new doctor signs in; screenshot
+  `docs/screenshots/38-signup-approved.png`.
+
+### Fixed
+
+- Team role cell stacks the role badge and level/approval hint instead of
+  letting “Pending signup” and “Choose a role to approve” collide in one line.
+- Pending accounts are included in the scoped team directory for non-wildcard
+  managers (they can approve below-level roles) and sorted first.
+
+### Fixed after the multi-agent hospital simulation
+
+Seven role agents signed up, the admin approved them, and they ran a whole OPD,
+lab, pharmacy, day-care, billing and patient-portal shift. Their reports led to:
+
+- **Pharmacist privacy (High):** `visits.read` no longer returns the full
+  clinical record to a caller without `patients.clinical.read`. A narrow
+  prescription projection keeps patient identity/allergy alerts, diagnosis
+  name/code/type, medicines, plan and follow-up only — notes, vitals, labs,
+  previous visit, appointment reason and contact/emergency fields are omitted.
+  The prescription page hides absent sections.
+- **Lab privacy (High):** built-in lab role loses `patients.clinical.read`; it
+  keeps `patients.read` + `labs.read/labs.manage`. Patient detail is
+  demographics-only and appointment history now requires `appointments.read`;
+  the lab worklist still shows patient name/phone + prescribed tests.
+- **Intake vitals (Medium):** consultation now has **Use reception vitals**,
+  which fills only empty visit-vital fields from the intake (7 fields, no
+  overwrite; second click is a no-op); a reply path re-tested it in a browser.
+- **Seat plan/accessibility:** an overage note explains that 16 active staff on
+  15 seats is allowed and charged as an add-on; progressbar ARIA is clamped and
+  uses an accurate text value. Custom-role staff now roll into the `other`
+  bucket so admin role chips sum to the active total.
+- **Patient polish:** “diagnosiss” plural fixed, OPD/Day-care badges added to
+  same-date portal visits, and the command-palette empty-state hint is now
+  permission-aware.
+- Deferred product decisions: blood-sugar is intake-only (no VisitVitals
+  field), UI slot range is narrower than API (documented), and residual
+  `patient.stats` summary dates/counts remain on lab patient detail (no chart).
+- Full narrative, findings table, affected-role re-tests and launch read:
+  [docs/12-HOSPITAL-SIMULATION-REPORT.md](docs/12-HOSPITAL-SIMULATION-REPORT.md).
+
+### Notes
+
+- The login page keeps the demo role tiles when `DEMO_MODE=true`; they are
+  hidden by the server flag in production. `/signup` is always a real account
+  request path, not a demo bypass. Public accounts must still be approved by a
+  manager with `staff.manage`; there is no automatic privilege grant.
+
 ## [1.3.0] — 2026-12-27
 
 ### Added

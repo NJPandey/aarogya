@@ -181,4 +181,40 @@ describe('PrescriptionSheet', () => {
     expect(screen.queryByText('Lifestyle plan')).not.toBeInTheDocument();
     expect(screen.getByText('As required')).toBeInTheDocument();
   });
+
+  it('renders a pharmacy prescription projection without clinical narrative or labs', () => {
+    const full = makeVisit();
+    const narrow: any = { ...full };
+    delete narrow.historyNotes;
+    delete narrow.examinationNotes;
+    delete narrow.clinicalNotes;
+    delete narrow.chiefComplaint;
+    delete narrow.duration;
+    delete narrow.severity;
+    delete narrow.vitals;
+    delete narrow.labOrders;
+    narrow.diagnoses = full.diagnoses.map(({ id, code, name, type }) => ({ id, code, name, type }));
+    narrow.patient = {
+      id: full.patient.id,
+      code: full.patient.code,
+      fullName: full.patient.fullName,
+      gender: full.patient.gender,
+      age: full.patient.age,
+      bloodGroup: full.patient.bloodGroup,
+      allergies: full.patient.allergies,
+    };
+
+    render(<PrescriptionSheet visit={narrow} />);
+    const sheet = screen.getByRole('article', { name: 'Prescription for Sunita Verma' });
+    expect(sheet).toHaveTextContent('E11.9');
+    expect(sheet).toHaveTextContent('Metformin');
+    expect(sheet).toHaveTextContent('Penicillin');
+    expect(sheet).toHaveTextContent('Walk 30 minutes daily, 5 days a week.');
+    expect(sheet).not.toHaveTextContent('Clinical notes');
+    expect(sheet).not.toHaveTextContent('Presenting complaint');
+    expect(sheet).not.toHaveTextContent('Investigations advised');
+    expect(sheet).not.toHaveTextContent('HbA1c');
+    expect(sheet).not.toHaveTextContent('130/84 mmHg');
+    expect(sheet).not.toHaveTextContent('Diabetes follow-up');
+  });
 });

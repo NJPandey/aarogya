@@ -19,6 +19,7 @@ import PharmacyPage from '@/app/(app)/pharmacy/page';
 import { PrescriptionClient } from '@/app/(app)/prescriptions/[visitId]/prescription-client';
 import ReceptionPage from '@/app/(app)/reception/page';
 import LoginPage from '@/app/login/page';
+import SignupPage from '@/app/signup/page';
 import HomePage from '@/app/page';
 
 function ProtectedLayout() {
@@ -64,6 +65,7 @@ export function DemoRoutes() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
       <Route element={<ProtectedLayout />}>
         <Route path="/doctor" element={<DoctorTodayPage />} />
         <Route path="/doctor/consult/:appointmentId" element={<ConsultRoute />} />

@@ -107,7 +107,8 @@
 
 **Acceptance**
 - [ ] Header includes clinic, doctor, patient, date, registration number.
-- [ ] Shows vitals, diagnoses, medicines with instructions, labs, lifestyle plan, follow-up.
+- [ ] Doctor/nurse view shows vitals, diagnoses, medicines with instructions, labs, lifestyle plan, follow-up.
+- [ ] Pharmacist view is a narrow prescription projection: diagnoses (names/codes), medicines, plan, allergies — no notes, vitals, lab results or contact details; the shared sheet hides absent sections.
 - [ ] Print button invokes print; print CSS hides app chrome and produces readable A4 output.
 - [ ] Route is accessible to doctor, nurse and pharmacist only.
 
@@ -358,3 +359,12 @@
 - [ ] Overview returns final prescriptions only, completed lab reports only, and own payment receipts.
 - [ ] The patient id always comes from the server session; a second patient account cannot see Sunita’s rows.
 - [ ] Patient cannot open `/patients`, `/lab/orders`, `/billing/receipts`, `/team` or staff API paths.
+
+### H-7 · Public signup with manager role approval — P0
+**As a** new clinic team member, **I want** to request an account from `/signup`, **so that** a manager can assign the right role without sharing someone else’s login.
+
+- [ ] Login page has a visible **Create an account** link; `/signup` collects full name, work email, phone, password + confirmation and validates client/server errors.
+- [ ] Signup creates an inactive `pending` account with no permissions and no session; duplicate email → 409 `EMAIL_TAKEN`.
+- [ ] Pending sign-in shows a clear “waiting for a clinic manager to assign your role” message (403 `SIGNUP_PENDING`), not wrong-password.
+- [ ] Admin/doctor/assistant see pending signups first in **Team & roles**, choose an assignable role and approve; the account activates, sets `manager_id`, writes `user.approved` audit and can then sign in.
+- [ ] Approval obeys the existing level rules: admin can approve doctor; doctor can approve assistant/lower; assistant only below 60; admin role is never assignable.

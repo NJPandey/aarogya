@@ -44,6 +44,7 @@ app. The API-first design leaves room for a future native client.
 | **Lab Technician (40)** | Patient details + doctor-prescribed tests; urgent-aware worklist; collect → process → upload result → release; live waiting + turnaround time |
 | **Patient (10)** | Own portal only: finalized prescriptions, released lab reports, own payment receipts |
 | **Custom roles** | Managers with `roles.manage` can create roles below their level, within their delegation ceiling; system roles stay immutable |
+| **New account request (`pending`)** | `/signup` creates an inactive pending account; manager assigns a role in Team & roles before sign-in |
 | **Everyone** | Capability-driven navigation / route guard, command palette (`⌘K` / `Ctrl+K`), notifications, light/dark theme, responsive PWA shell |
 
 Permissions + delegation rules: [Role & access guide](docs/11-RBAC-AND-ROLE-GUIDE.md).
@@ -96,8 +97,10 @@ email below. All seeded accounts share the password **`Aarogya@2026`**.
 
 Also seeded: Dr. Rohan Deshmukh (`rohan@…`), Dr. Sneha Kulkarni (`sneha@…`),
 and the patient portal is linked to `pat-01`. All names, phone numbers and
-clinical records are synthetic. There is no public self-sign-up: an admin or
-delegated manager creates the account and assigns its role.
+clinical records are synthetic. Anyone can request an account from the
+**Create an account** link on the login page (`/signup`). The request stays
+pending until a manager with `staff.manage` assigns its role in **Team &
+roles**; the new account can then sign in.
 
 **A short loop to try:** log in as **Doctor** → open Sunita Verma's consult,
 fill complaint/diagnosis/medicine/lab, finalize → **Lab** releases HbA1c →
@@ -166,11 +169,11 @@ SQLite  data/aarogya.db  (WAL, foreign keys, single-file backups)
 ## Project map
 
 ```
-backend/            NestJS API; src/{modules,config,shared,database,scripts}; test/ (12 files)
+backend/            NestJS API; src/{modules,config,shared,database,scripts}; test/ (13 files)
 frontend/           Next.js App Router; src/{app,components,lib}; tests/ (4 files incl. RTL)
   src/demo/          Vite Pages entry, HashRouter shims, browser-local API
   vite.config.mts    static Pages build config
-e2e/                13 Next/Nest cross-role journeys + 2 static-Pages demo checks
+e2e/                14 Next/Nest cross-role journeys + 2 static-Pages demo checks
 playwright.demo.config.ts · scripts/export-demo-db.ts · scripts/static-demo-server.mjs
 scripts/            e2e-api.ts · start-prod.mjs · smoke.mjs · check-versions.mjs
 docs/               PRD, stories, HLD, LLD, test strategy, design system, operations, screenshots
@@ -186,29 +189,32 @@ data/ · backups/    gitignored runtime DB and backup copies
 ```bash
 npm run lint         # ESLint (0 errors, 0 warnings)
 npm run typecheck    # Nest API + Next web
-npm run test:api     # 56 backend tests (39 integration/migration + 7 unit + 3 OpenAPI + 4 config + 3 layer checks)
-npm run test:web     # 29 frontend tests (13 logic + 16 RTL component/UI)
+npm run test:api     # 61 backend tests (44 integration/migration + 7 unit + 3 OpenAPI + 4 config + 3 layer checks)
+npm run test:web     # 34 frontend tests (17 logic + 17 RTL component/UI)
 npm test             # both
 npm run test:api:coverage   # V8 coverage with backend thresholds
 npm run test:web:coverage   # V8 coverage with frontend thresholds
-npm run test:e2e     # 13 Playwright browser journeys — build first
+npm run test:e2e     # 14 Playwright browser journeys — build first
 npm run build:pages  # seed snapshot + Vite static Pages demo build
-npm run test:e2e:pages # 15 Playwright checks against the static Pages demo
+npm run test:e2e:pages # 16 Playwright checks against the static Pages demo
 npm run ci           # lint → typecheck → coverage tests → build
 npm run smoke        # zero-dep health/auth smoke against a running server
 ```
 
-**Verified 27 Dec 2026 (release 1.3.0):** backend **56/56**, frontend **29/29**,
-Playwright **13/13** (~47 s, fresh `data/e2e.db`, built API + built Next,
-Chromium) **plus 15/15 against the static GitHub Pages bundle** (the same 13
+**Verified 27 Dec 2026 (release 1.4.0):** backend **61/61**, frontend **34/34**,
+Playwright **14/14** (~47 s, fresh `data/e2e.db`, built API + built Next,
+Chromium) **plus 16/16 against the static GitHub Pages bundle** (the same 14
 journeys + 2 demo auth/persistence checks). Lint & typecheck clean, production
-build green (18 Next routes). Backend coverage is **90.3% statements / 75.6%
-branches / 96.4% functions / 92.5% lines**; frontend coverage is **72.8% /
-66.3% / 85.4% / 79.8%**. Both coverage commands enforce thresholds (70% stats,
+build green (19 Next routes). Backend coverage is **91.2% statements / 77.3%
+branches / 96.5% functions / 93.5% lines**; frontend coverage is **71.3% /
+65.0% / 85.7% / 78.8%**. Both coverage commands enforce thresholds (70% stats,
 60% branches, 70% functions, 70% lines). E2E now covers the previous closed
 loop plus admin full access → create doctor, assistant custom-role delegation,
 reception vitals entry → doctor display, billing receipt issuance and the
-patient portal's own-record isolation.
+patient portal's own-record isolation. A separate **eight-agent hospital simulation**
+ran signup → admin approval → OPD/day-care → lab/pharmacy → receipts → patient
+portal, found four real gaps and re-tested every fix: see
+[the simulation report](docs/12-HOSPITAL-SIMULATION-REPORT.md).
 
 The follow-up **live Chrome role audit** (27 Dec) added regression checks for
 in-progress autosave (blank medicine row / half-entered BP) and command-palette
@@ -225,8 +231,8 @@ in [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md) and
 modelled on Spendwise: lint, typecheck, production dependency audit + tracked
 secret/database check, backend unit/integration/OpenAPI tests with coverage,
 frontend logic + React Testing Library tests with coverage, Nest+Next build,
-Playwright E2E on a fresh DB (13 journeys) **and against the static Pages demo
-(15 tests)**, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
+Playwright E2E on a fresh DB (14 journeys) **and against the static Pages demo
+(16 tests)**, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
 `:sha` with a container smoke test, then on `main` the Docker-built Vite demo
 is deployed to **GitHub Pages** and smoke-checked. The Pages demo reuses the
 real pages and Nest service classes with browser-local sql.js + localStorage;
@@ -238,7 +244,7 @@ health, runs authenticated smoke; fails loudly if not configured).
 [`release.yml`](.github/workflows/release.yml) creates tagged source releases
 with checksums. CI also enforces `npm run version:check`; the release workflow
 refuses a tag that does not equal `v<package.json version>`. Current release:
-**[1.3.0](CHANGELOG.md)**. Dependabot is enabled.
+**[1.4.0](CHANGELOG.md)**. Dependabot is enabled.
 
 See [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) for Docker, GHCR,
 Pages, deploy steps, rollback, backups, production checklist and troubleshooting.
@@ -255,10 +261,11 @@ Pages, deploy steps, rollback, backups, production checklist and troubleshooting
 | [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) | env, Docker, CI/CD, GHCR, deploy hook, backups, runbook |
 | [Usability review](docs/USABILITY-REVIEW.md) | what was inspected, what was fixed, what remains |
 | [RBAC & role guide](docs/11-RBAC-AND-ROLE-GUIDE.md) | eight built-in roles, 27 capabilities, delegation ceiling, custom roles, intake / receipts / portal, test map |
+| [Hospital simulation report](docs/12-HOSPITAL-SIMULATION-REPORT.md) | eight role-playing agents, full hospital shift, findings/fixes, re-test evidence, go-live read |
 | [Role audit — 27 Dec](docs/08-ROLE-AUDIT.md) | historical 1.1 live-browser audit (six-role era), three bugs fixed, regression evidence |
 | [Pages demo architecture](docs/09-PAGES-DEMO.md) | Vite build, sql.js adapter, localStorage lifecycle, demo auth boundary |
 | [Enterprise MVC guide](docs/10-ENTERPRISE-MVC.md) | Spring-Boot-style layer map, models/DTOs, config, SQLite choice, tests |
-| [Changelog](CHANGELOG.md) | semantic version history; current release **1.3.0** |
+| [Changelog](CHANGELOG.md) | semantic version history; current release **1.4.0** |
 
 **Agent customisations:** [AGENTS.md](AGENTS.md) is the always-loaded guide;
 `.agents/rules/` holds triggered architecture/Pages/release invariants and
@@ -267,7 +274,7 @@ release verification (official Antigravity `.agents/` layout).
 
 ## Scope & non-claims
 
-This is a v1.3 clinic MVP, not a certified medical device or compliance package.
+This is a v1.4 clinic MVP, not a certified medical device or compliance package.
 Not included: ABHA/ABDM, SMS/WhatsApp, online payments,
 insurance, e-signature certification, drug interaction checking, multi-branch
 SaaS control plane, native mobile apps, offline sync, real clinical decision

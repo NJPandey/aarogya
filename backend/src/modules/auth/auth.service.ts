@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
 import type { Db } from '../../database/db';
@@ -5,6 +6,7 @@ import { nowIso } from '../../database/db';
 import {
   createSession,
   destroySession,
+  hashPassword,
   loadUserByEmail,
   loadUserById,
   pickDemoUserId,
@@ -94,6 +96,59 @@ export class AuthService {
     };
   }
 
+  /**
+   * Public account request. New signups have role `pending`, are inactive and
+   * carry no permissions. A manager with staff.manage (admin/doctor/assistant
+   * within level rules) must assign a role to activate the account.
+   */
+  signup(rawBody: unknown) {
+    const body = requireBody(rawBody);
+    const v = new Validator();
+    const fullName = v.str(body.fullName, 'fullName', { min: 2, max: 120 });
+    const email = v.email(body.email);
+    const phone = v.phone(body.phone, 'phone');
+    const password = v.str(body.password, 'password', { min: 8, max: 200 });
+    v.assert();
+    const clinic = this.db
+      .prepare('SELECT id FROM clinics ORDER BY rowid LIMIT 1')
+      .get() as { id?: string } | undefined;
+    if (!clinic?.id) {
+      throw new AppError(503, 'CLINIC_NOT_READY', 'Clinic setup is not complete yet.');
+    }
+    const existing = this.db
+      .prepare('SELECT id FROM users WHERE lower(email) = lower(?)')
+      .get(email);
+    if (existing) {
+      throw new AppError(
+        409,
+        'EMAIL_TAKEN',
+        'An account with this email already exists. Sign in or use another email.',
+      );
+    }
+    const id = randomUUID();
+    const at = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO users
+           (id, clinic_id, full_name, email, password_hash, role, phone, is_active, created_at)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?, 0, ?)`,
+      )
+      .run(id, clinic.id, fullName, email, hashPassword(password), phone, at);
+    writeAudit(
+      this.db,
+      { clinicId: clinic.id, userId: null, role: null },
+      'auth.signup_requested',
+      'user',
+      id,
+      { email, fullName },
+    );
+    return {
+      status: 'pending',
+      email,
+      message: 'Signup received. A clinic manager must assign your role before you can sign in.',
+    };
+  }
+
   login(rawBody: unknown, res: Response, ip: string) {
     const body = requireBody(rawBody);
     const v = new Validator();
@@ -104,7 +159,18 @@ export class AuthService {
     const key = `${ip}:${email}`;
     this.throttle(key);
     const row = loadUserByEmail(this.db, email);
-    if (!row || row.is_active !== 1 || !verifyPassword(password, row.password_hash)) {
+    if (!row || !verifyPassword(password, row.password_hash)) {
+      this.noteFailure(key);
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+    }
+    if (Number(row.is_active) !== 1) {
+      if (row.role === 'pending') {
+        throw new AppError(
+          403,
+          'SIGNUP_PENDING',
+          'Your signup is waiting for a clinic manager to assign your role.',
+        );
+      }
       this.noteFailure(key);
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
     }

@@ -53,7 +53,7 @@ export class AdminService {
     let staffActive = 0;
     for (const r of roleRows) {
       // Patient portal accounts are not clinic seats.
-      if (r.role === 'patient') continue;
+      if (r.role === 'patient' || r.role === 'pending') continue;
       activeByRole[r.role] = Number(r.active);
       staffTotal += Number(r.total);
       staffActive += Number(r.active);
@@ -68,6 +68,14 @@ export class AdminService {
       pharmacists: activeByRole.pharmacist ?? 0,
       lab: activeByRole.lab ?? 0,
       admins: activeByRole.admin ?? 0,
+      // Custom-role staff still occupy seats and belong in the breakdown sum.
+      other: Object.entries(activeByRole).reduce(
+        (sum, [role, count]) =>
+          ['doctor', 'assistant', 'receptionist', 'nurse', 'pharmacist', 'lab', 'admin'].includes(role)
+            ? sum
+            : sum + count,
+        0,
+      ),
     };
     const count = (sql: string, ...params: any[]): number =>
       Number((this.db.prepare(sql).get(...params) as any)?.n ?? 0);

@@ -13,6 +13,63 @@ import {
 } from '../../shared/domain';
 import { applyVisitPayload, parseDraftPayload } from '../../shared/visit-payload';
 
+/**
+ * Narrow finalized-prescription view for a reader with `visits.read` but no
+ * clinical-chart permission (for example, the pharmacist dispensing lane).
+ *
+ * Deliberately omits history/examination/clinical notes, vitals, chief
+ * complaint, severity, lab orders/results, diagnosis notes, previous visit,
+ * appointment reason and contact/emergency/condition details. The printable
+ * prescription only needs identity, allergy alerts, diagnoses, medicines and
+ * patient instructions.
+ */
+function prescriptionProjection(visit: any): any {
+  const patient = visit.patient ?? {};
+  const appointment = visit.appointment ?? {};
+  return {
+    id: visit.id,
+    appointmentId: visit.appointmentId,
+    patientId: visit.patientId,
+    doctorId: visit.doctorId,
+    doctorName: visit.doctorName,
+    visitDate: visit.visitDate,
+    status: visit.status,
+    diagnoses: (visit.diagnoses ?? []).map((diagnosis: any) => ({
+      id: diagnosis.id,
+      code: diagnosis.code,
+      name: diagnosis.name,
+      type: diagnosis.type,
+    })),
+    medicines: visit.medicines ?? [],
+    planItems: visit.planItems ?? [],
+    followUpDate: visit.followUpDate ?? null,
+    referredTo: visit.referredTo ?? '',
+    createdAt: visit.createdAt,
+    updatedAt: visit.updatedAt,
+    finalizedAt: visit.finalizedAt,
+    finalizedBy: visit.finalizedBy,
+    appointment: {
+      id: appointment.id,
+      tokenNo: appointment.tokenNo,
+      slotTime: appointment.slotTime,
+      appointmentType: appointment.appointmentType,
+      status: appointment.status,
+      date: appointment.date,
+    },
+    patient: {
+      id: patient.id,
+      code: patient.code,
+      fullName: patient.fullName,
+      gender: patient.gender,
+      age: patient.age,
+      bloodGroup: patient.bloodGroup ?? null,
+      allergies: patient.allergies ?? [],
+    },
+    clinic: visit.clinic,
+    doctor: visit.doctor,
+  };
+}
+
 @Injectable()
 export class VisitsService {
   constructor(@Inject(DB_TOKEN) private readonly db: Db) {}
@@ -34,11 +91,15 @@ export class VisitsService {
         'Only finalized clinical records are available to your role.',
       );
     }
-    return {
-      visit: getVisitFull(this.db, visit.id, {
-        includePrevious: hasPermission(auth.user, 'visits.write'),
-      }),
-    };
+    const full = getVisitFull(this.db, visit.id, {
+      includePrevious: hasPermission(auth.user, 'visits.write'),
+    });
+    // Pharmacists (and any custom role with visits.read but no clinical-chart
+    // permission) get only the prescription-safe projection, never VisitFull.
+    const view = hasPermission(auth.user, 'patients.clinical.read')
+      ? full
+      : prescriptionProjection(full);
+    return { visit: view };
   }
 
   saveDraft(auth: AuthContext, visitId: string, rawBody: unknown) {

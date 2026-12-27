@@ -1,4 +1,4 @@
-# AarogyaOS 1.3 — role & access guide
+# AarogyaOS 1.4 — role & access guide
 
 **One rule:** access is granted by **capability**, not by a fixed role name.
 Roles are rows in a clinic-scoped catalogue. Each has a seniority `level`, a
@@ -20,7 +20,7 @@ toggles only mirror the same capabilities so people do not have to guess.
 | **Receptionist** (`receptionist`) | 40 | `/reception` | Register patients; book/check in/cancel slots; record intake vitals; issue receipts | Any clinical record, prescription, lab, pharmacy or care floor |
 | **Nurse** (`nurse`) | 40 | `/nurse` | Day-care floor: read finalized plans, record care observations/vitals, view labs, intake | Pharmacy, inventory, team, billing, consultations |
 | **Pharmacist** (`pharmacist`) | 40 | `/pharmacy` | Dispense finalized prescriptions; manage stock; read finalized prescriptions only | Patient list/clinical notes/labs, appointments, team, billing |
-| **Lab Technician** (`lab`) | 40 | `/lab` | View patient details + prescribed tests; collect/process/upload results; see waiting and turnaround time | Consultations, pharmacy, team, billing, appointments |
+| **Lab Technician** (`lab`) | 40 | `/lab` | View patient demographics + prescribed tests; collect/process/upload results; see waiting and turnaround time | Clinical chart/notes, consultations, pharmacy, team, billing, appointments |
 | **Patient** (`patient`) | 10 | `/patient` | Portal: own final prescriptions, released labs and payment receipts only | Every staff screen, API list or other patient |
 
 Levels only control **who may delegate/manage whom**. Route access always
@@ -92,17 +92,26 @@ comes from permissions. Admin is the only `*` wildcard.
 ### Pharmacist — `pharmacist` · level 40
 
 - Restricted pharmacy lane: `pharmacy.read`, `pharmacy.dispense`,
-  `inventory.read`, `inventory.manage` and finalized-visit read for the
-  prescription sheet. No patient list, clinical chart, lab, appointment,
-  team, billing or intake access.
+  `inventory.read`, `inventory.manage` and a **narrow finalized-prescription**
+  read via `GET /api/visits/:id`. It returns only clinic/doctor header, minimal
+  patient identity + allergy alerts, diagnosis code/name/type, medicines, plan
+  items and follow-up — never history/exam/clinical notes, chief complaint,
+  vitals, lab orders/results, diagnosis notes, previous visits or contact/
+  emergency details.
+- No patient list, clinical chart/labs, appointments, team, billing or intake
+  access. The pharmacy queue uses `/api/pharmacy/prescriptions` (already a
+  narrow projection); the `/prescriptions/[visitId]` route renders the same
+  narrow sheet with absent sections hidden.
 - Dispense is atomic: stock deduction, dispense rows, audit and lock happen in
   one transaction; a stock shortfall rolls back the whole action.
 
 ### Lab Technician — `lab` · level 40
 
-- `patients.read`, `patients.clinical.read`, `labs.read`, `labs.manage`.
-  Patient details + ordered tests are visible; prescriptions, consultation
-  writes, pharmacy, appointments, team and billing are not.
+- `patients.read`, `labs.read`, `labs.manage` — **no** `patients.clinical.read`.
+  Worklist reveals patient identity (name/age/sex/phone) + doctor-prescribed
+  tests. Patient detail is demographic only: no clinical arrays and no
+  appointments. Prescriptions, consultation writes, pharmacy, team and billing
+  are not allowed.
 - Workflow: ordered → sample collected → processing → completed/released.
   Only a completed lab reports to the ordering doctor.
 - The worklist shows live **Waiting** time for open orders and **Turnaround**
@@ -157,6 +166,7 @@ API surface (all cookie-authenticated; Swagger at `/api/docs`):
 | `GET /api/access/users` | `staff.read` | Team directory scoped to self + lower levels |
 | `POST /api/access/users` | `staff.manage` | Create an account with a lower role; doctor/assistant delegation |
 | `PATCH /api/access/users/:id` | `staff.manage` | Pause/restore, change to a lower role, link patient portal |
+| `POST /api/auth/signup` | public | Creates an inactive `pending` account (no role/session); duplicate email 409; needs manager approval |
 
 Legacy `/api/admin/users*` aliases call the same `AccessService` under the same
 capabilities, so old bookmarks cannot bypass the hierarchy.
@@ -189,7 +199,18 @@ another patient’s record visible.
   creates a `Pre-consult vitals ready` notification for the treating doctor.
 - Doctor consultation fetches the record and shows `Reception intake` badges
   (BP, pulse, temperature, SpO₂, weight/height/BMI, sugar) above the editable
-  vitals; reception board makes vitals entry one button away.
+  vitals; reception board makes vitals entry one button away. **Use reception
+  vitals** copies the non-null intake values into EMPTY visit-vital fields only
+  (7 fields; never overwrites doctor-entered values; second click is a no-op).
+
+### 4.1.1 Seat plan overage
+
+Seat counts are a **display-only plan indicator**, not a hard cap. At 16 active
+staff on the 15-seat plan, `/admin` shows an explanatory `role=status` note
+("Over plan by 1 seat — seat overage is allowed and charged as an add-on…"),
+keeps the progressbar ARIA value within range (`aria-valuenow=15`,
+`aria-valuetext="16 of 15 seats in use"`) and adds an **Other roles** bucket for
+custom-role staff so role buckets sum to `staff.total`/`staff.active`.
 
 ### 4.2 Billing receipts
 
@@ -227,11 +248,17 @@ one-click role tiles for every built-in role.
 The seeded patient is linked to `pat-01` and sees three historical receipts
 (`R-00001`–`R-00003`). Additional seeded accounts: Dr. Rohan Deshmukh
 (`rohan@…`), Dr. Sneha Kulkarni (`sneha@…`), plus the synthetic OPD dataset.
-There is **no public self-sign-up**: an admin/doctor/assistant creates the
-account and assigns the role at creation, which is the product’s onboarding
-path. (This is deliberate for a clinic workspace; do not treat it as a bug.)
+**Public account requests are real.** Anyone can use `/signup` (linked from
+the login page). The request creates an inactive account with role `pending`,
+no permissions and no session. Signing in now returns a specific 403
+`SIGNUP_PENDING` message. An admin, doctor or assistant with `staff.manage`
+sees pending requests first in **Team & roles** and chooses an assignable role
+(admin → doctor; doctor → assistant or lower; assistant → below 60). Approval
+sets `role`, `patient_id` if needed, `manager_id = approver`, `is_active=1`
+and writes `user.approved`; the new user then signs in with the email/password
+they chose. `pending` is an onboarding state, not a capability-bearing role.
 
-## 6. Verification map (v1.3.0)
+## 6. Verification map (v1.4.0)
 
 - `backend/test/access-hierarchy.test.ts` — role hierarchy, assignable flags,
   admin → doctor → assistant → custom-role delegation, identity-linked
@@ -240,15 +267,19 @@ path. (This is deliberate for a clinic workspace; do not treat it as a bug.)
   receipts + totals, patient portal isolation, completed-only lab scope.
 - `backend/test/role-migration.test.ts` — real 1.2.0 fixed-role CHECK → 1.3
   users table rebuild preserving accounts + system-role backfill.
-- Backend E2E-style supertest coverage: **56 tests / 12 files**; frontend
-  logic/UI **29 tests / 4 files**; Playwright **13 Next/Nest journeys +
-  2 Pages-specific checks = 15 static demo checks**.
-- The 13-journey browser run includes admin full access; admin creates a
+- `backend/test/signup.test.ts` — public signup creates pending account,
+  pending sign-in 403, admin approve to doctor, doctor/assistant level limits,
+  duplicate/validation paths.
+- Backend E2E-style supertest coverage: **61 tests / 13 files**; frontend
+  logic/UI **34 tests / 4 files**; Playwright **14 Next/Nest journeys +
+  2 Pages-specific checks = 16 static demo checks**.
+- The 14-journey browser run includes admin full access; admin creates a
   doctor; assistant builds a custom role and delegates an account; the custom
   account lands on `/lab` and cannot open `/team`; reception records vitals;
-  billing receipt `R-00004`; patient portal shows Sunita’s own records; every
-  existing role lane still passes. The backend hierarchy test separately walks
-  admin → doctor → multiple assistants → custom role delegation.
+  billing receipt `R-00004`; patient portal shows Sunita’s own records; public
+  signup → pending login blocked → admin approval as doctor → sign-in works;
+  every existing role lane still passes. The backend hierarchy test separately
+  walks admin → doctor → multiple assistants → custom role delegation.
 
 See [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md) for the running counts and
 [08-ROLE-AUDIT.md](08-ROLE-AUDIT.md) for the historical 1.1 live-browser audit.

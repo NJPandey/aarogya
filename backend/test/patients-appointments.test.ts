@@ -71,6 +71,40 @@ describe('patients, registration and reception operations', () => {
     expect(Array.isArray(res.body.appointments)).toBe(true);
   });
 
+  it('keeps the lab lane to demographics + ordered tests, not the clinical chart', async () => {
+    const { app } = await makeWorld();
+    const lab = await loginAs(app, 'lab');
+    const me = await lab.get('/api/auth/me');
+    expect(me.status).toBe(200);
+    expect(me.body.user.permissions).toEqual(['patients.read', 'labs.read', 'labs.manage']);
+    expect(me.body.user.permissions).not.toContain('patients.clinical.read');
+
+    const detail = await lab.get('/api/patients/pat-01');
+    expect(detail.status).toBe(200);
+    expect(detail.body.patient.clinicalAccess).toBe(false);
+    expect(detail.body.patient.fullName).toBe('Sunita Verma');
+    expect(detail.body.patient).not.toHaveProperty('allergies');
+    expect(detail.body.patient).not.toHaveProperty('conditions');
+    expect(detail.body.visits).toBeUndefined();
+    expect(detail.body.labs).toBeUndefined();
+    expect(detail.body.daycareSessions).toBeUndefined();
+    expect(detail.body.appointments).toBeUndefined();
+    expect(JSON.stringify(detail.body)).not.toContain('E11.9');
+    expect(JSON.stringify(detail.body)).not.toContain('Metformin');
+
+    // The lab list is demographics-only as well (no allergy/condition flags).
+    const list = await lab.get('/api/patients');
+    expect(list.status).toBe(200);
+    expect(list.body.items.length).toBeGreaterThanOrEqual(16);
+    expect(list.body.items.every((p: any) => !('allergies' in p) && !('conditions' in p))).toBe(true);
+
+    // The worklist still carries the patient details + ordered test the lab needs.
+    const orders = await lab.get('/api/lab/orders');
+    expect(orders.status).toBe(200);
+    expect(orders.body.items.length).toBeGreaterThan(0);
+    expect(orders.body.items.every((o: any) => o.testName && o.patient?.fullName && o.patient?.phone)).toBe(true);
+  });
+
   it('registers a patient, computes code/age, catches duplicates and honors force', async () => {
     const { app } = await makeWorld();
     const reception = await loginAs(app, 'receptionist');

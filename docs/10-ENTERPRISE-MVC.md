@@ -80,14 +80,14 @@ module have a `.controller.ts` + `.service.ts`.
 
 | Concern | Test file | Pattern |
 |---|---|---|
-| API contract/behaviour | `backend/test/{auth-rbac,access-hierarchy,role-lanes,role-migration,patients-appointments,clinical-flow,closed-loops,admin-notifications}.test.ts` | real Nest app + Supertest + in-memory SQLite (`makeWorld`, role agents) — 39 integration/migration tests |
+| API contract/behaviour | `backend/test/{auth-rbac,signup,access-hierarchy,role-lanes,role-migration,patients-appointments,clinical-flow,closed-loops,admin-notifications}.test.ts` | real Nest app + Supertest + in-memory SQLite (`makeWorld`, role agents) — 44 integration/migration tests |
 | Domain validation helpers | `backend/test/unit-validation.test.ts` | pure Validator/date/payload tests — 7 |
 | Config layer | `backend/test/app-config.test.ts` | typed env parsing + app config — 4 |
 | MVC boundaries | `backend/test/architecture.test.ts` | decorated module/controller/service, no SQL in controllers, typed body DTOs — 3 |
 | Swagger/OpenAPI | `backend/test/openapi.test.ts` | OpenAPI 3.1 doc, DTO refs, cookie auth, error schemas — 3 |
-| Frontend logic + UI | `frontend/tests/*.test.tsx` and `logic.test.ts` | Vitest + RTL + jsdom — 29 |
-| Server E2E | `e2e/aarogya.spec.ts` | Playwright, eight built-in roles + custom delegated role — 13 |
-| Pages E2E | `e2e/pages-demo.spec.ts` + same 13 journeys | Playwright static build, localStorage persistence — 15 |
+| Frontend logic + UI | `frontend/tests/*.test.tsx` and `logic.test.ts` | Vitest + RTL + jsdom — 34 |
+| Server E2E | `e2e/aarogya.spec.ts` | Playwright, eight built-in roles + custom delegated role — 14 |
+| Pages E2E | `e2e/pages-demo.spec.ts` + same 14 journeys | Playwright static build, localStorage persistence — 16 |
 
 See [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md) for the current totals/coverage.
 

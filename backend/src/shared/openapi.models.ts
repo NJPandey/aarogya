@@ -51,9 +51,23 @@ export class LoginRequest {
   password!: string;
 }
 
+export class SignupRequest {
+  @ApiProperty({ example: 'Ananya Rao', minLength: 2, maxLength: 120 })
+  fullName!: string;
+
+  @ApiProperty({ example: 'ananya.rao@example.com' })
+  email!: string;
+
+  @ApiProperty({ example: '9876543210', description: '10-digit Indian mobile number.' })
+  phone!: string;
+
+  @ApiProperty({ example: 'StrongPass@1', format: 'password', minLength: 8 })
+  password!: string;
+}
+
 export class DemoLoginRequest {
   @ApiProperty({
-    enum: ['admin', 'doctor', 'receptionist', 'nurse', 'pharmacist', 'lab'],
+    enum: ['admin', 'doctor', 'assistant', 'receptionist', 'nurse', 'pharmacist', 'lab', 'patient'],
     example: 'doctor',
   })
   role!: string;

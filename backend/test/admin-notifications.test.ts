@@ -16,6 +16,17 @@ describe('platform admin console', () => {
     expect(res.body.staff.pharmacists).toBe(1);
     expect(res.body.staff.lab).toBe(1);
     expect(res.body.staff.admins).toBe(1);
+    expect(res.body.staff.other).toBe(0);
+    const staffBuckets =
+      res.body.staff.doctors +
+      res.body.staff.assistants +
+      res.body.staff.receptionists +
+      res.body.staff.nurses +
+      res.body.staff.pharmacists +
+      res.body.staff.lab +
+      res.body.staff.admins +
+      res.body.staff.other;
+    expect(staffBuckets).toBe(res.body.staff.active);
     expect(res.body.totalPatients).toBe(16);
     expect(res.body.appointmentsSeries.length).toBe(7);
     expect(res.body.appointmentsSeries.at(-1).date).toBe(today);
@@ -32,6 +43,42 @@ describe('platform admin console', () => {
     expect(text).not.toContain('Metformin');
     expect(text).not.toContain('E11.9');
     expect(text).not.toContain('password');
+  });
+
+  it('counts custom-role staff in the overview breakdown (other bucket sums to active)', async () => {
+    const { app } = await makeWorld();
+    const admin = await loginAs(app, 'admin');
+    const role = await admin.post('/api/access/roles').send({
+      name: 'Care Coordinator',
+      description: 'Coordinates patient care, records reading and billing queries.',
+      level: 25,
+      permissions: ['patients.read', 'billing.read'],
+    });
+    expect(role.status, JSON.stringify(role.body)).toBe(201);
+    const created = await admin.post('/api/access/users').send({
+      fullName: 'Kiran Coordinator',
+      email: 'kiran.coordinator@aarogya.health',
+      role: role.body.role.key,
+      password: 'StrongPass@1',
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+
+    const overview = await admin.get('/api/admin/overview');
+    expect(overview.status).toBe(200);
+    expect(overview.body.staff.active).toBe(10);
+    expect(overview.body.staff.other).toBe(1);
+    const staff = overview.body.staff;
+    expect(
+      staff.doctors +
+        staff.assistants +
+        staff.receptionists +
+        staff.nurses +
+        staff.pharmacists +
+        staff.lab +
+        staff.admins +
+        staff.other,
+    ).toBe(staff.active);
+    expect(overview.body.planUsage.seatsUsed).toBe(staff.active);
   });
 
   it('lists staff safely and protects team management with admin-only API access', async () => {

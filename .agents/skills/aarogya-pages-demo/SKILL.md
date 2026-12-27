@@ -41,8 +41,8 @@ E2E_STATIC_DEMO=1 E2E_SHOTS_DIR=/tmp/aarogya-pages-shots \
   npx playwright test -c playwright.demo.config.ts
 ```
 
-Expected: 15 passed (13 journeys + 2 demo auth/persistence). Then also
-run `npm run test:e2e` (13) to prove the server app still works.
+Expected: 16 passed (14 journeys + 2 demo auth/persistence). Then also
+run `npm run test:e2e` (14) to prove the server app still works.
 
 ## Gotchas
 
