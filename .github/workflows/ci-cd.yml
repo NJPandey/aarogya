@@ -165,7 +165,7 @@ jobs:
         run: npm run test:e2e
       - name: Build the GitHub Pages local demo
         run: npm run build:pages
-      - name: Run the 11-test suite against the static Pages demo
+      - name: Run the 15-test suite against the static Pages demo
         run: npm run test:e2e:pages
       - uses: actions/upload-artifact@v7
         if: always()
