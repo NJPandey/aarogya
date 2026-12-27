@@ -24,11 +24,13 @@ const DEMO_ROLES: Array<{
   icon: string;
 }> = [
   { role: 'doctor', label: 'Doctor', description: 'Today’s OPD, consultations & patient stories', icon: 'stethoscope' },
+  { role: 'assistant', label: 'Doctor Assistant', description: 'Delegate access and coordinate the team', icon: 'clipboard-list' },
   { role: 'receptionist', label: 'Reception', description: 'Register, book slots & keep the queue moving', icon: 'concierge-bell' },
   { role: 'nurse', label: 'Day-care nurse', description: 'Care floor, vitals & observations', icon: 'heart-pulse' },
   { role: 'pharmacist', label: 'Pharmacist', description: 'Dispense prescriptions & watch stock', icon: 'pill' },
   { role: 'lab', label: 'Lab reporter', description: 'Collect samples, enter & release results', icon: 'flask-conical' },
   { role: 'admin', label: 'Platform admin', description: 'Founder console — team, plan & audit', icon: 'shield-check' },
+  { role: 'patient', label: 'Patient', description: 'Prescriptions, lab reports & payment receipts', icon: 'heart-pulse' },
 ];
 
 interface Attempt {

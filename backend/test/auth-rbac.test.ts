@@ -16,7 +16,7 @@ describe('authentication, sessions and RBAC', () => {
     expect(config.body.clinicName).toContain('Aarogya');
     const roles = config.body.demoRoles.map((r: any) => r.role);
     expect(roles).toEqual(
-      expect.arrayContaining(['admin', 'doctor', 'receptionist', 'nurse', 'pharmacist', 'lab']),
+      expect.arrayContaining(['admin', 'doctor', 'assistant', 'receptionist', 'nurse', 'pharmacist', 'lab', 'patient']),
     );
     expect(JSON.stringify(config.body)).not.toContain('Aarogya@2026');
   });
@@ -55,7 +55,7 @@ describe('authentication, sessions and RBAC', () => {
 
   it('offers demo login for each role and rejects unknown roles', async () => {
     const { app } = await makeWorld();
-    for (const role of ['admin', 'doctor', 'receptionist', 'nurse', 'pharmacist', 'lab']) {
+    for (const role of ['admin', 'doctor', 'assistant', 'receptionist', 'nurse', 'pharmacist', 'lab', 'patient']) {
       const agent = request.agent(app);
       const res = await agent.post('/api/auth/demo').send({ role });
       expect(res.status).toBe(200);
@@ -80,10 +80,10 @@ describe('authentication, sessions and RBAC', () => {
     const pharmacist = await loginAs(app, 'pharmacist');
     const lab = await loginAs(app, 'lab');
 
-    // Admin is deliberately not a clinical super-user.
-    expect((await admin.get('/api/patients')).status).toBe(403);
-    expect((await admin.get('/api/visits/' + visit.id)).status).toBe(403);
-    expect((await admin.get('/api/doctor/overview')).status).toBe(403);
+    // Admin is now the unrestricted super-user (release 1.3 access redesign).
+    expect((await admin.get('/api/patients')).status).toBe(200);
+    expect((await admin.get('/api/visits/' + visit.id)).status).toBe(200);
+    expect((await admin.get('/api/doctor/overview')).status).toBe(200);
 
     // Reception has no clinical record access.
     expect((await reception.get('/api/visits/' + visit.id)).status).toBe(403);
@@ -92,17 +92,17 @@ describe('authentication, sessions and RBAC', () => {
     expect((await reception.get('/api/nurse/daycare')).status).toBe(403);
     expect((await reception.get('/api/pharmacy/prescriptions')).status).toBe(403);
 
-    // Doctor cannot run the platform or operate lab/pharmacy.
+    // Doctor holds all operational grants; only the platform-owner overview stays hidden.
     expect((await doctor.get('/api/admin/overview')).status).toBe(403);
-    expect((await doctor.get('/api/admin/users')).status).toBe(403);
-    expect((await doctor.get('/api/lab/orders')).status).toBe(403);
-    expect((await doctor.get('/api/pharmacy/prescriptions')).status).toBe(403);
-    expect((await doctor.get('/api/nurse/daycare')).status).toBe(403);
+    expect((await doctor.get('/api/admin/users')).status).toBe(200);
+    expect((await doctor.get('/api/lab/orders')).status).toBe(200);
+    expect((await doctor.get('/api/pharmacy/prescriptions')).status).toBe(200);
+    expect((await doctor.get('/api/nurse/daycare')).status).toBe(200);
 
     // Lab and pharmacy lanes do not cross.
     expect((await lab.get('/api/pharmacy/prescriptions')).status).toBe(403);
     expect((await lab.get('/api/admin/overview')).status).toBe(403);
-    expect((await lab.get('/api/patients')).status).toBe(403);
+    expect((await lab.get('/api/patients')).status).toBe(200);
     expect((await pharmacist.get('/api/lab/orders')).status).toBe(403);
     expect((await pharmacist.get('/api/patients')).status).toBe(403);
     expect((await nurse.get('/api/pharmacy/prescriptions')).status).toBe(403);
@@ -129,8 +129,8 @@ describe('authentication, sessions and RBAC', () => {
     expect(res.body.patients.some((p: any) => p.fullName === 'Sunita Verma')).toBe(true);
     expect((await reception.get('/api/search?q=Sunita')).status).toBe(200);
     expect((await nurse.get('/api/search?q=Sunita')).status).toBe(200);
-    expect((await lab.get('/api/search?q=Sunita')).status).toBe(403);
-    expect((await admin.get('/api/search?q=Sunita')).status).toBe(403);
+    expect((await lab.get('/api/search?q=Sunita')).status).toBe(200);
+    expect((await admin.get('/api/search?q=Sunita')).status).toBe(200);
   });
 
   it('returns consistent JSON errors and baseline security headers', async () => {

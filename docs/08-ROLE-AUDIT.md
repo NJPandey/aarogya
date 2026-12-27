@@ -1,5 +1,11 @@
 # AarogyaOS — Live Chrome role audit (27 Dec 2026)
 
+> **Historical record — 1.1/1.2 six-role model.** The fixed-role access model
+> was replaced in **1.3.0** by permission-based roles, hierarchy and custom
+> delegation. For the current per-role guide and test map use
+> [11-RBAC-AND-ROLE-GUIDE.md](11-RBAC-AND-ROLE-GUIDE.md). The bug-fix evidence
+> below remains valid for its era.
+
 **Trigger:** the user asked to open the running app in the browser, control it,
 audit every role's functionality end-to-end, fix any functional bugs found, and
 then re-test all roles again.

@@ -10,7 +10,7 @@ import {
   actorFrom,
   getVisitFull,
   mapAppointment,
-  notifyRole,
+  notifyPermission,
   writeAudit,
 } from '../../shared/domain';
 
@@ -161,12 +161,18 @@ export class AppointmentsService {
             at,
             at,
           );
-        notifyRole(this.db, user.clinicId, 'nurse', {
-          title: `New day-care booking · ${patient.full_name}`,
-          body: `${doctor.full_name} · ${date} at ${slot}. ${reason || 'Day care'}`,
-          kind: 'care',
-          link: '/nurse',
-        });
+        notifyPermission(
+          this.db,
+          user.clinicId,
+          'care.manage',
+          {
+            title: `New day-care booking · ${patient.full_name}`,
+            body: `${doctor.full_name} · ${date} at ${slot}. ${reason || 'Day care'}`,
+            kind: 'care',
+            link: '/nurse',
+          },
+          { excludeUserId: user.id },
+        );
       }
       writeAudit(this.db, actorFrom(auth), 'appointment.created', 'appointment', appointmentId, {
         tokenNo,

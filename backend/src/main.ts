@@ -9,6 +9,7 @@ import { loadRuntimeConfig, toAppConfig, type RuntimeConfig } from './config/app
 import { hashPassword } from './shared/auth';
 import { addDays, nowIso, openDb, todayInClinic } from './database/db';
 import { seedDemo } from './database/seed';
+import { ensureSystemRolesForAllClinics } from './shared/roles';
 
 const config = loadRuntimeConfig();
 
@@ -71,6 +72,8 @@ async function bootstrap(): Promise<void> {
       bootstrapFirstAdmin(db, config);
     }
   }
+  // Backfills built-in role rows for existing clinics upgraded from 1.2.0.
+  ensureSystemRolesForAllClinics(db);
 
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule.register(db, toAppConfig(config)),

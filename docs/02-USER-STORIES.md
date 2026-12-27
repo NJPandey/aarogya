@@ -1,5 +1,7 @@
 # AarogyaOS — User stories and acceptance criteria
 
+> Sections A–G are the original 1.0 product backlog and keep their historical wording. **1.3 replaces the fixed-role access model**: see section H for the capability-based role stories and [11-RBAC-AND-ROLE-GUIDE.md](11-RBAC-AND-ROLE-GUIDE.md) for the current authority matrix. Where older role wording conflicts with section H, section H and the guide win.
+
 **Read with:** [01-PRD.md](01-PRD.md) · **Priority:** P0 = v1 must ship; P1 = v1 polish  
 **Convention:** Each story maps to requirements IDs. P0 stories have explicit checks used in integration/E2E tests.
 
@@ -254,7 +256,7 @@
 **Acceptance**
 - [ ] Shows active staff by role, total patients, 7-day appointment volume, dispensed count, pending lab count, plan seats and renewal.
 - [ ] Recent audit list shows actor, action, entity and time without clinical note bodies.
-- [ ] Admin API never returns patient names with diagnoses; patient count aggregation is allowed.
+- [ ] Admin overview keeps patient count aggregation only (no patient names); admin’s full-access clinical screens are covered by H-1.
 
 ### A-2 · Manage team — P0 (ADMIN-2)
 **As the** founder, **I want** to add staff and deactivate ex-employees, **so that** access stays current.
@@ -312,3 +314,47 @@
 - [ ] `npm test` covers RBAC negatives and core transactions.
 - [ ] API is validated; malformed IDs, missing required fields, invalid dates, and cross-role access return 4xx with consistent JSON error shape.
 - [ ] Seed data is entirely synthetic and documented as such.
+
+---
+
+## H. 1.3 capability stories
+
+### H-1 · Admin has full access — P0
+**As the** founder, **I want** every operational area (including clinical screens) and the ability to appoint doctors, **so that** I can run the clinic without a second super-user.
+
+- [ ] Admin has wildcard permission and can open `/patients`, `/doctor`, `/team`, `/billing` and `/admin/audit`.
+- [ ] Admin can create a doctor account, assign a role and deactivate/restore access with audit.
+- [ ] Admin cannot create another admin or change own access; patient portal still requires a patient link.
+
+### H-2 · Delegation chain and custom roles — P0
+**As a** doctor or assistant, **I want** to delegate to roles below my level, **so that** the clinic can grow without sharing my login.
+
+- [ ] Admin → doctor → multiple assistants → lower roles works via `/team`.
+- [ ] `canManageLevel` requires a strictly lower level; self, admin and same/higher-level accounts are refused.
+- [ ] A custom role can be named, given a level and a permission subset from the delegable ceiling; built-in roles are immutable.
+- [ ] A custom role user receives only its capability nav/API; a `role` change takes effect on the next request and is audited.
+- [ ] Team lists for non-admin only include self + lower levels.
+
+### H-3 · Reception records initial check-up vitals — P0
+**As a** receptionist, **I want** one-button vitals entry, **so that** the doctor sees weight, BP, oxygen, sugar and notes immediately.
+
+- [ ] `Record vitals` is on every eligible appointment row; no page reload needed.
+- [ ] Supports weight, height, BP pair, pulse, temperature, SpO₂, blood sugar (mg/dL), notes; validates ranges and computes BMI.
+- [ ] First save creates a doctor “Pre-consult vitals ready” notification; doctor consultation shows the intake panel.
+- [ ] Receptionist cannot record clinical diagnosis/medicine fields.
+
+### H-4 · Lab results carry a waiting-time promise — P0
+- [ ] Each worklist card shows live **Waiting** time for open orders and **Turnaround** after release.
+- [ ] API exposes `waitingMinutes` (null when complete) and `turnaroundMinutes` (ordered→completed).
+- [ ] Lab technician can see patient details + doctor-prescribed tests but not the consultation/prescription or other lanes.
+
+### H-5 · Billing receipts — P0
+- [ ] Receptionist/assistant/doctor/admin with `billing.read` see the ledger and totals; only `billing.manage` can create.
+- [ ] New receipt picks a patient, whole-rupee amount, category, method and notes; returns the next `R-000xx`.
+- [ ] `GET /billing/receipts?patientId=` filters without leaking other patients; `receipt.issued` is audited.
+
+### H-6 · Patient portal is strictly own-record — P0
+- [ ] Patient `sunita@aarogya.health` signs in to `/patient` and sees only My health in nav.
+- [ ] Overview returns final prescriptions only, completed lab reports only, and own payment receipts.
+- [ ] The patient id always comes from the server session; a second patient account cannot see Sunita’s rows.
+- [ ] Patient cannot open `/patients`, `/lab/orders`, `/billing/receipts`, `/team` or staff API paths.

@@ -1,6 +1,7 @@
 import type { Db } from '../database/db';
 import { addDays, nowIso, todayInClinic, withTransaction } from '../database/db';
 import { hashPassword } from '../shared/auth';
+import { ensureSystemRoles } from '../shared/roles';
 
 const DEMO_PASSWORD = 'Aarogya@2026';
 
@@ -15,6 +16,8 @@ const USERS = {
   lata: 'usr-lata',
   rakesh: 'usr-rakesh',
   imran: 'usr-imran',
+  assistant: 'usr-assistant',
+  patient: 'usr-sunita',
 } as const;
 
 function isoAt(date: string, time: string): string {
@@ -305,6 +308,8 @@ export function seedDemo(db: Db): void {
       now,
     );
 
+    ensureSystemRoles(db, CLINIC_ID);
+
     const insertUser = db.prepare(
       `INSERT INTO users
          (id, clinic_id, full_name, email, password_hash, role, title, specialization, registration_no, phone, is_active, created_at)
@@ -319,6 +324,8 @@ export function seedDemo(db: Db): void {
       [USERS.lata, 'Sister Lata Yadav', 'lata@aarogya.health', 'nurse', 'Day Care In-charge', 'Day Care', null, '9876500005', addDays(today, -195)],
       [USERS.rakesh, 'Rakesh Gupta', 'rakesh@aarogya.health', 'pharmacist', 'Pharmacist', 'Pharmacy', null, '9876500006', addDays(today, -190)],
       [USERS.imran, 'Imran Qureshi', 'imran@aarogya.health', 'lab', 'Lab Technologist', 'Diagnostics', null, '9876500007', addDays(today, -188)],
+      [USERS.assistant, 'Meera Joshi', 'meera@aarogya.health', 'assistant', 'Doctor Assistant', null, null, '9876500008', addDays(today, -180)],
+      [USERS.patient, 'Sunita Verma', 'sunita@aarogya.health', 'patient', null, null, null, '9826311001', addDays(today, -150)],
     ];
     for (const [id, name, email, role, title, spec, reg, phone, createdDate] of userRows) {
       insertUser.run(
@@ -390,6 +397,8 @@ export function seedDemo(db: Db): void {
         at,
       );
     });
+    db.prepare('UPDATE users SET patient_id = ? WHERE id = ?').run('pat-01', USERS.patient);
+    db.prepare('UPDATE users SET manager_id = ? WHERE id = ?').run(USERS.ananya, USERS.assistant);
 
     const insertAllergy = db.prepare(
       'INSERT INTO patient_allergies (id, patient_id, allergen, reaction, severity, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1160,5 +1169,42 @@ export function seedDemo(db: Db): void {
     audit('audit-seed-3', USERS.imran, 'lab.result_released', 'lab_order', 'lab-visit-ramesh-2-1', { testName: 'Lipid Profile', flag: 'high' }, isoAt(today, '08:40'));
     audit('audit-seed-4', USERS.ananya, 'visit.finalized', 'visit', 'visit-fatima-today', { visitId: 'visit-fatima-today', diagnoses: 1, medicines: 1, labs: 2 }, isoAt(today, '10:18'));
     audit('audit-seed-5', USERS.rakesh, 'pharmacy.dispensed', 'visit', 'visit-shabana-yest', { visitId: 'visit-shabana-yest', itemCount: 2 }, isoAt(addDays(today, -1), '11:05'));
+
+    // Receptionist-recorded pre-consult vitals (instantly visible to the
+    // treating doctor) and a few historical payment receipts for the patient
+    // portal. All values are synthetic.
+    db.prepare(
+      `INSERT INTO intake_vitals
+         (id, clinic_id, appointment_id, patient_id, recorded_by, recorded_at, updated_at,
+          weight_kg, height_cm, bp_systolic, bp_diastolic, pulse, temperature_c, spo2,
+          blood_sugar_mg_dl, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'intake-today-1',
+      CLINIC_ID,
+      'apt-today-1',
+      'pat-01',
+      USERS.pooja,
+      isoAt(today, '08:56'),
+      isoAt(today, '08:56'),
+      72,
+      165,
+      138,
+      86,
+      78,
+      36.8,
+      98,
+      142,
+      'Fasting sugar on arrival. Patient walked in comfortably.',
+    );
+    const insertReceipt = db.prepare(
+      `INSERT INTO payment_receipts
+         (id, clinic_id, patient_id, visit_id, receipt_no, amount_inr, category, method, notes,
+          issued_by, issued_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertReceipt.run('rcpt-seed-1', CLINIC_ID, 'pat-01', 'visit-sunita-3', 'R-00001', 700, 'consultation', 'upi', 'OPD consultation', USERS.pooja, isoAt(addDays(today, -24), '10:40'));
+    insertReceipt.run('rcpt-seed-2', CLINIC_ID, 'pat-01', 'visit-sunita-3', 'R-00002', 450, 'lab', 'upi', 'HbA1c + CBC', USERS.pooja, isoAt(addDays(today, -24), '10:45'));
+    insertReceipt.run('rcpt-seed-3', CLINIC_ID, 'pat-01', 'visit-sunita-3', 'R-00003', 180, 'pharmacy', 'cash', 'Medicines', USERS.pooja, isoAt(addDays(today, -24), '10:55'));
   });
 }

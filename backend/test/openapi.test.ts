@@ -21,13 +21,17 @@ describe('OpenAPI 3.1 contract and Swagger UI', () => {
     // Every lane is represented in the generated document.
     for (const tag of [
       'Auth',
+      'Access',
       'Patients',
       'Reception & appointments',
       'Doctor',
       'Visits',
+      'Intake vitals',
       'Lab',
       'Pharmacy',
       'Care',
+      'Billing & receipts',
+      'Patient portal',
       'Admin',
       'Notifications',
       'Meta',
@@ -54,6 +58,28 @@ describe('OpenAPI 3.1 contract and Swagger UI', () => {
     expect(doc.components.schemas).toHaveProperty('CreatePatientRequest');
     expect(doc.components.schemas).toHaveProperty('ApiErrorResponse');
     expect(doc.components.schemas).toHaveProperty('AdminCreateUserRequest');
+    expect(doc.components.schemas).toHaveProperty('CreateRoleRequest');
+    expect(doc.components.schemas).toHaveProperty('CreateReceiptRequest');
+    expect(doc.components.schemas).toHaveProperty('IntakeVitalsRequest');
+
+    // Release 1.3 live contract: 41 paths / 48 operations.
+    const httpMethods = new Set(['get', 'post', 'put', 'patch', 'delete']);
+    expect(Object.keys(doc.paths)).toHaveLength(41);
+    expect(
+      Object.values(doc.paths).reduce(
+        (count: number, path: any) => count + Object.keys(path).filter((method) => httpMethods.has(method)).length,
+        0,
+      ),
+    ).toBe(48);
+    for (const path of [
+      '/api/access/roles',
+      '/api/access/users',
+      '/api/intake',
+      '/api/billing/receipts',
+      '/api/portal/overview',
+    ]) {
+      expect(doc.paths[path], path).toBeTruthy();
+    }
   });
 
   it('serves Swagger UI and YAML at their documented locations', async () => {

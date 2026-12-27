@@ -18,7 +18,8 @@ two runtimes built from one TypeScript codebase:
 - Verification matrix and counts: [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md)
 - Delivery/CI/Docker/Pages: [docs/07-DELIVERY-AND-OPERATIONS.md](docs/07-DELIVERY-AND-OPERATIONS.md)
 - Pages demo internals: [docs/09-PAGES-DEMO.md](docs/09-PAGES-DEMO.md)
-- Release history/version: [CHANGELOG.md](CHANGELOG.md), currently **1.2.0**
+- Release history/version: [CHANGELOG.md](CHANGELOG.md), currently **1.3.0**
+- Roles, permissions, delegation and custom roles: [docs/11-RBAC-AND-ROLE-GUIDE.md](docs/11-RBAC-AND-ROLE-GUIDE.md)
 
 ## Non-negotiable invariants
 
@@ -30,7 +31,9 @@ two runtimes built from one TypeScript codebase:
 - Controllers never touch SQL/filesystem/env. Services own business logic and
   persistence; use `AppError` and the error envelope `{error:{code,message,details?}}`.
 - New body fields/endpoints get a typed `openapi.models.ts` model, Swagger
-  summary/role docs and tests. Every controller route stays role-guarded.
+  summary permission docs and tests. Every private controller route declares
+  `@RequirePermissions(...)` with a capability from `shared/permissions.ts`;
+  never gate new code on a fixed role name. Use `@Public` only deliberately.
 - The Pages demo is **not production** and never shared data. Do not weaken
   its “Local demo · saved in this browser” disclosure or reset path.
 - Package versions in root, backend and frontend stay equal. Tags are
@@ -43,7 +46,8 @@ two runtimes built from one TypeScript codebase:
 | Layer | Location | Rule |
 |---|---|---|
 | HTTP controller | `backend/src/modules/*/*.controller.ts` | `@Controller`, HTTP decorators, guards, Swagger docs, typed `@Body()` models; no SQL |
-| Service | `backend/src/modules/*/*.service.ts` | `@Injectable()`; use `@Inject(DB_TOKEN)`; transactions via `withTransaction`; role/ownership checks |
+| Service | `backend/src/modules/*/*.service.ts` | `@Injectable()`; use `@Inject(DB_TOKEN)`; transactions via `withTransaction`; permission + ownership/data-scope checks |
+| Access | `backend/src/shared/permissions.ts`, `backend/src/modules/access/*`, `backend/src/shared/guards.ts` | 27 capabilities; levels + delegation ceiling; `@RequirePermissions` + `PermissionsGuard`; custom roles are DB rows |
 | Module | `backend/src/modules/*/*.module.ts` | `@Module` wiring only |
 | Models | `backend/src/shared/types.ts`, `backend/src/shared/openapi.models.ts` | Domain types + `@ApiProperty` request DTOs; use DTO classes in controller signatures |
 | Config | `backend/src/config/app.config.ts` | Only place that parses startup env; typed `RuntimeConfig`; `main.ts` is the composition root |
@@ -56,14 +60,14 @@ two runtimes built from one TypeScript codebase:
 npm ci
 npm run lint && npm run typecheck
 npm run test:api:coverage && npm run test:web:coverage
-npm run build && npm run test:e2e          # 9 Next/Nest journeys
-npm run build:pages && npm run test:e2e:pages  # 11 static Pages checks
+npm run build && npm run test:e2e          # 13 Next/Nest journeys
+npm run build:pages && npm run test:e2e:pages  # 15 static Pages checks
 npm run ci
 npm run version:check
 ```
 
-Expected counts in 1.2.0: backend **49** tests (9 files), frontend **28** tests
-(4 files), **9** server E2E, **11** Pages demo E2E, 10 CI jobs. Update
+Expected counts in 1.3.0: backend **56** tests (12 files), frontend **29** tests
+(4 files), **13** server E2E, **15** Pages demo E2E, 10 CI jobs. Update
 README/docs/CHANGELOG when changing counts.
 
 ## Customizations

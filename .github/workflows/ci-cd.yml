@@ -271,7 +271,7 @@ jobs:
               && grep -q './assets/index-' <<<"$BODY"; then
               ASSET=$(grep -m1 -oE '\./assets/index-[A-Za-z0-9_-]+\.js' <<<"$BODY" | sed 's#^\./##')
               curl -fsS "$PAGE_URL$ASSET" -o /tmp/aarogya-pages-app.js
-              grep -q 'aarogya-pages-demo-db-v1' /tmp/aarogya-pages-app.js
+              grep -q 'aarogya-pages-demo-db-v2' /tmp/aarogya-pages-app.js
               curl -fsS "$PAGE_URL/demo/aarogya-demo.db" -o /tmp/aarogya-pages-demo.db
               test -s /tmp/aarogya-pages-demo.db
               curl -fsS "$PAGE_URL/tour/" -o /tmp/aarogya-pages-tour.html

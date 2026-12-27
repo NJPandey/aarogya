@@ -9,7 +9,7 @@ The backend is NestJS — the TypeScript equivalent of a Spring Boot MVC service
 Its decorators are the annotations:
 
 - `@Controller('patients')`, `@Get`, `@Post`, `@Put`, `@Patch`, `@Param`,
-  `@Query`, `@Body`, `@Roles` live in `*.controller.ts`. A controller may only
+  `@Query`, `@Body`, `@RequirePermissions` live in `*.controller.ts`. A controller may only
   route, guard, attach Swagger docs and delegate. Never import SQL into it or
   call `db.prepare` there. The single deliberate exception is the infrastructure
   `meta.controller.ts` health probe.
@@ -37,15 +37,22 @@ Its decorators are the annotations:
 
 1. Read `docs/04-LLD.md` for state machine and response shape.
 2. Define/refresh the model class in `shared/openapi.models.ts`.
-3. Add/extend service logic with role/ownership checks and transactions.
-4. Add the `@Controller` route with `@Roles`, `@ApiOperation`, `@ApiParam` /
-   `@ApiQuery` / `@ApiBody`, `@ApiOkResponse` and error response decorators.
+3. Add/extend service logic with permission/ownership checks and transactions.
+4. Add the `@Controller` route with `@RequirePermissions('capability')`,
+   `@ApiOperation`, `@ApiParam` / `@ApiQuery` / `@ApiBody`, `@ApiOkResponse`
+   and error response decorators. Capability keys live in
+   `shared/permissions.ts` (27 total); see `docs/11-RBAC-AND-ROLE-GUIDE.md`.
 5. Update the browser-local branch in `frontend/src/demo/local-api.ts` if the
-   frontend may call the route on Pages (same service call and role check).
+   frontend may call the route on Pages (same service call and `permit()` check).
 6. Add API integration/contract assertions and (if user-visible) E2E steps.
 7. Run `npm run lint`, `npm run typecheck`, `npm run test:api`,
    `npm run build`, `npm run test:e2e`, `npm run build:pages`,
    `npm run test:e2e:pages`.
 
-Never change a role or privacy projection without updating both the Swagger
-summary and the RBAC/API tests. Never leak clinical fields to reception/admin.
+Never change a role/capability or privacy projection without updating the
+Swagger summary, the RBAC/API tests and `docs/11-RBAC-AND-ROLE-GUIDE.md`.
+Reception must never receive clinical fields. Admin is intentionally `*`
+(full access, release 1.3); do not copy the old admin-clinical-denial model.
+Roles are data rows: check capabilities, levels and `data-scope`, not fixed
+role names. Custom role grants must respect the delegation ceiling. The patient
+portal always derives `patientId` from the session, never a request parameter.

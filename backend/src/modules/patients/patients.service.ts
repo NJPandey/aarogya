@@ -4,6 +4,7 @@ import type { Db } from '../../database/db';
 import { ageFromDob, nowIso, todayInClinic, withTransaction } from '../../database/db';
 import { AppError } from '../../shared/errors';
 import { DB_TOKEN } from '../../shared/tokens';
+import { hasPermission } from '../../shared/permissions';
 import type { AuthContext } from '../../shared/types';
 import { Validator, requireBody } from '../../shared/validation';
 import {
@@ -22,7 +23,7 @@ export class PatientsService {
 
   list(auth: AuthContext, q: string | undefined) {
     const user = auth.user;
-    const includeClinical = user.role !== 'receptionist';
+    const includeClinical = hasPermission(user, 'patients.clinical.read');
     return { items: listPatients(this.db, user.clinicId, q, includeClinical) };
   }
 
@@ -30,7 +31,7 @@ export class PatientsService {
     const user = auth.user;
     const q = (rawQ ?? '').trim().slice(0, 80);
     if (!q) return { patients: [] };
-    const includeClinical = user.role !== 'receptionist';
+    const includeClinical = hasPermission(user, 'patients.clinical.read');
     return {
       patients: listPatients(this.db, user.clinicId, q, includeClinical).slice(0, 5),
     };

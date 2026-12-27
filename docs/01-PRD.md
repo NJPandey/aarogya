@@ -12,7 +12,7 @@
 
 It gives every doctor a patient's complete clinical story in one glance, turns a consultation into a structured and legible record, and passes the right information to the right person — reception, day-care nurse, lab, and pharmacy — without paper files, WhatsApp forwards, or memory.
 
-The product is designed for clinics where the doctor is the bottleneck, the front desk is chaotic, internet can be unreliable, and software must feel obvious on the first click. It is sold to clinics as a subscription; the platform owner (the applicant's admin role) is the only role that can manage users, plans, and the audit trail.
+The product is designed for clinics where the doctor is the bottleneck, the front desk is chaotic, internet can be unreliable, and software must feel obvious on the first click. It is sold to clinics as a subscription. The platform owner (admin, full access) can delegate: doctors create assistants and lower roles, assistants can assign reception/nurse/pharmacist/lab/patient and custom roles below their level, and every grant is server-enforced.
 
 ## 2. The problem
 
@@ -30,8 +30,8 @@ The product is designed for clinics where the doctor is the bottleneck, the fron
 
 1. **One patient, one timeline.** Every finalized visit, diagnosis, medicine, lifestyle plan, lab order/result, and day-care note is attached to the patient.
 2. **A consultation in one workspace.** History, vitals, diagnoses, investigations, medicines, lifestyle plan, and follow-up are completed and finalized from one screen.
-3. **Role-specific lanes.** Reception registers and books; doctor documents; nurse supports day care; lab reports; pharmacy dispenses; admin runs the platform — with server-enforced least privilege.
-4. **Closed-loop handoffs.** Finalizing a visit delivers prescriptions to pharmacy, lab orders to diagnostics, and day-care instructions to nursing, with notifications scoped to the role.
+3. **Capability-based lanes.** Reception registers, books and records intake vitals; doctor documents; nurse supports day care; lab reports with waiting times; pharmacy dispenses; patient sees only own records; admin runs with full access. Roles are clinic-scoped permission rows at levels, including custom roles — with server-enforced least privilege.
+4. **Closed-loop handoffs.** Finalizing a visit delivers prescriptions to pharmacy, lab orders to diagnostics, and day-care instructions to nursing, with notifications sent to capability holders (custom roles included).
 5. **Calm, premium, accessible UI.** Strong hierarchy, warm surfaces, restrained colour, keyboard-friendly actions, useful empty/loading/error states, and responsive layouts.
 6. **Low-cost and locally runnable.** NestJS + TypeScript API, a Next.js 16 responsive web app (installable PWA), and an embedded SQLite database. No paid third-party services are required to run the demo. Native store apps are not in this release (API-first contracts leave room for a future mobile client).
 
@@ -54,16 +54,20 @@ The product is designed for clinics where the doctor is the bottleneck, the fron
 
 ## 5. Personas and access model
 
-| Role | Primary job | Can access | Cannot access |
-|---|---|---|---|
-| **Platform Admin** (only the founder) | Run the clinic account, team, plan, and audit trail | Admin overview, team management, audit log, clinic usage and plan; can create/deactivate staff accounts | Clinical notes/prescriptions are not exposed through admin APIs |
-| **Doctor** | See the queue, review history, diagnose, order, prescribe, follow up | Own queue and appointments; all patients and clinical history; consult workspace; prescriptions; results | Admin user management; pharmacy stock operations |
-| **Receptionist** | Register patients, book/assign slots, check in, manage queue | Patient demographics + registration; appointment/queue operations; doctor availability | Clinical notes, diagnoses, prescriptions, lab values |
-| **Nurse** | Run day care, record observations/vitals, follow instructions | Day-care list; linked patient's final clinical summary needed for care; record vitals and notes | Prescription editing, lab result entry, admin |
-| **Medicine staff / Pharmacist** | Dispense against a finalized prescription, watch stock | Finalized prescription queue and medicine lines; patient identity; inventory and restock | Editing diagnosis/prescription, lab results, patient history beyond what is needed |
-| **Lab reporter** | Collect samples, enter and release results | Lab worklist and patient identity, ordering doctor, requested tests; result entry | Prescriptions, full clinical history, admin |
+**1.3 is permission-based.** Roles are rows with a seniority `level`, a permission list and a landing path; the eight built-ins are seed blueprints along with clinic-created custom roles. The authoritative catalogue, per-role detail and delegation rules are in [11-RBAC-AND-ROLE-GUIDE.md](11-RBAC-AND-ROLE-GUIDE.md).
 
-All restrictions above are enforced by API middleware, not just hidden in the UI.
+| Role (level) | Primary job | Can access | Cannot access |
+|---|---|---|---|
+| **Administrator (100)** | Run the clinic with full access and delegate | Every module: clinical, team, roles, billing, audit | Creating another admin; changing own access; patient portal without a patient link |
+| **Doctor (80)** | See the queue, diagnose, order, prescribe, follow up | Every operational capability below admin; create assistants/lower roles, team, billing, audit | Admin overview only |
+| **Doctor Assistant (60)** | Delegate front desk and lower clinical roles | Manage staff/roles below 60: reception, nurse, pharmacist, lab, patient, custom; view clinical record/intake/labs/billing | Finalizing consults, dispensing, lab result release, care write, admin overview, same-level managers |
+| **Receptionist (40)** | Register, book, check in, initial check-up, receipts | Patient demographics/registration; appointments; intake read/record (weight, BP, SpO₂, sugar); billing read/manage | Clinical notes, prescriptions, lab values, pharmacy, team |
+| **Nurse (40)** | Run day care | Finalized patient plan, care floor observations/status, intake, labs read | Editing consultations, pharmacy stock, admin/team, billing |
+| **Pharmacist (40)** | Dispense against finalized prescriptions | Prescription queue, medicine lines, inventory/restock, finalized prescription sheet | Patient chart, labs, appointments, team, billing |
+| **Lab Technician (40)** | Collect samples, upload/release results | Patient details + doctor-prescribed tests, worklist, waiting/turnaround, result entry | Consultations, pharmacy, appointments, team, billing |
+| **Patient (10)** | See own records | Session-bound own final prescriptions, completed lab reports, payment receipts | Every staff screen or any other patient |
+
+All restrictions are enforced by the API permission guard and service-level ownership/data-scope checks, not just hidden in the UI. The browser route guard mirrors `@RequirePermissions` for a calm UX. Admins are deliberately `*` wildcard in 1.3; admin overview remains aggregate-only by design (not because admin lacks clinical access).
 
 ## 6. Core journeys
 
@@ -149,20 +153,20 @@ IDs are used in user stories, tests, and implementation.
 - **NURSE-4** Nurse actions are audit logged.
 
 ### NOTIF — notifications
-- **NOTIF-1** Role-targeted in-app notifications; unread count in top bar; popover lists latest; mark one/all read; deep link navigates to the relevant work surface.
-- **NOTIF-2** Visit finalization notifies (only when relevant) pharmacy staff, lab staff, and nurses for a day-care appointment; lab completion notifies the ordering doctor.
+- **NOTIF-1** Capability-targeted in-app notifications; unread count in top bar; popover lists latest; mark one/all read; deep link navigates to the relevant work surface. Custom roles with the matching capability receive them too.
+- **NOTIF-2** Visit finalization notifies (only when relevant) `pharmacy.dispense`, `labs.manage` and `care.manage` holders (including custom roles); first intake vitals save notifies the treating doctor; lab completion notifies the ordering doctor.
 - **NOTIF-3** Polling/refresh keeps the unread count current without a page reload.
 
-### ADMIN — platform control (founder only)
+### ADMIN — platform access and delegation
 - **ADMIN-1** Overview: active staff, patients, appointments in last 7 days, prescriptions/dispenses, pending lab orders, plan/seats, recent audit.
-- **ADMIN-2** Team directory with add-user modal, role assignment, active toggle. Cannot deactivate/demote own admin account. New users get hashed passwords.
+- **ADMIN-2** Team directory with add-account modal, data-driven role assignment, active toggle and role change; add custom-role builder (level, permission delegable rules). Cannot change own admin account. New users get hashed passwords.
 - **ADMIN-3** Audit log viewer for sensitive operations across roles.
 - **ADMIN-4** Plan panel: current plan, seats used, renewal date; clearly marked as demo billing (no payment processing).
-- **ADMIN-5** Admin APIs never return clinical records; admin route guard rejects other roles.
+- **ADMIN-5** Admin has full (`*`) capability (clinical surfaces included). API always enforces permissions/levels; team scope for non-admin is self + lower levels, admin role is never assignable, patient portal is session-linked.
 
 ### SHELL — cross-cutting UI
 - **SHELL-1** Responsive app shell with role navigation, collapsible mobile menu, breadcrumbs, command/search palette (`⌘K`/`Ctrl K`), top-bar notifications, user menu and theme toggle.
-- **SHELL-2** Role-aware global patient search (doctor/reception/nurse); consistent empty, loading, error states and toast feedback.
+- **SHELL-2** Permission-aware global patient search (`patients.read`) and capability-driven navigation; consistent empty, loading, error states and toast feedback.
 - **SHELL-3** Light default and a dark theme using shared tokens; theme choice persists locally.
 - **SHELL-4** No patient data is sent to third-party analytics or hosted fonts; assets are bundled.
 
@@ -173,7 +177,7 @@ IDs are used in user stories, tests, and implementation.
 | Performance | First contentful render under 2s on a mid-range laptop/local network; API p95 < 250ms for local demo; list pages use one aggregate fetch where practical |
 | Reliability | SQLite in WAL mode with foreign keys; finalization and dispense are atomic transactions; server validates every mutation |
 | Security | HttpOnly, SameSite=Lax cookie; scrypt password hashing; RBAC server-side; parameterized SQL; output escaping by React; security headers; audit log; no secrets in client bundle |
-| Privacy | Clinical data stays in the local database; admin role has no clinical API; logs exclude passwords and clinical note bodies |
+| Privacy | Clinical data stays in the local database; permission- and ownership-scoped APIs (session-bound patient portal); admin full access is intentional and audited; logs exclude passwords and clinical note bodies |
 | Accessibility | Semantic landmarks, labelled controls, visible focus rings, keyboard-operable modal/palette, 4.5:1 text contrast, reduced-motion support |
 | Scale assumption | v1 single clinic; 1–10 doctors; ~100–500 OPD visits/day; 5–20 concurrent staff. Multi-clinic isolation is prepared via `clinic_id` |
 | Browser support | Current Chrome, Edge, Safari (desktop); responsive down to 360px width |
@@ -205,7 +209,7 @@ The visual language is **“warm clinical calm”** — the airy, premium confid
 | Clinical safety: wrong copied data | Never auto-copy diagnoses; copy helpers are explicit and reviewed before finalize; review modal; record immutability |
 | Data loss on single-node SQLite | WAL, transactional writes, documented backup script, optional nightly copy |
 | Doctor feels slowed down by form | Single scrolling consult workspace, prior-visit rail, quick picks, keyboard save, no mandatory excessive fields |
-| Role confusion / privacy leak | Server-side RBAC test matrix; projected API responses; admin sees zero clinical records |
+| Role confusion / privacy leak | Server-side permission matrix + hierarchy tests; projected API responses; session-bound patient portal; delegation ceiling/level checks |
 | Low digital literacy at front desk | Large targets, plain labels, obvious primary action, empty-state guidance |
 
 ## 12. Release plan
@@ -214,7 +218,8 @@ The visual language is **“warm clinical calm”** — the airy, premium confid
 - **R1 — Clinical core:** patients, appointments, queue, consultation, finalization, timeline, print.
 - **R2 — Closed loops:** lab, pharmacy/inventory, day care, notifications, admin/audit.
 - **R3 — Delight & hardening:** command palette, dark theme, responsive polish, human E2E review, accessibility, performance, backups.
-- **Next (not built):** WhatsApp/ABHA, billing, multi-branch, patient portal, offline sync.
+- **R4 — Role graph + patient-facing lanes (1.3):** permission-based hierarchical roles, assistant delegation, custom roles, reception intake vitals, payment receipts, lab waiting times, patient portal, migration.
+- **Next (not built):** WhatsApp/ABHA, multi-branch, offline sync, public sign-up.
 
 ## 13. Definition of done for this build
 

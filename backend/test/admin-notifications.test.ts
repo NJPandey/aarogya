@@ -8,7 +8,8 @@ describe('platform admin console', () => {
     const admin = await loginAs(app, 'admin');
     const res = await admin.get('/api/admin/overview');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.staff.active).toBe(8);
+    expect(res.body.staff.active).toBe(9);
+    expect(res.body.assistants ?? res.body.staff.assistants).toBe(1);
     expect(res.body.staff.doctors).toBe(3);
     expect(res.body.staff.receptionists).toBe(1);
     expect(res.body.staff.nurses).toBe(1);
@@ -20,7 +21,7 @@ describe('platform admin console', () => {
     expect(res.body.appointmentsSeries.at(-1).date).toBe(today);
     expect(res.body.last7Days.appointments).toBeGreaterThanOrEqual(7);
     expect(res.body.pendingLabOrders).toBeGreaterThanOrEqual(1);
-    expect(res.body.planUsage.seatsUsed).toBe(8);
+    expect(res.body.planUsage.seatsUsed).toBe(9);
     expect(res.body.planUsage.seatsTotal).toBeGreaterThanOrEqual(15);
     expect(res.body.planUsage.utilizationPct).toBeGreaterThan(0);
     expect(res.body.recentAudit.length).toBeGreaterThan(0);
@@ -39,13 +40,13 @@ describe('platform admin console', () => {
     const doctor = await loginAs(app, 'doctor');
     const users = await admin.get('/api/admin/users');
     expect(users.status).toBe(200);
-    expect(users.body.items.length).toBe(8);
+    expect(users.body.items.length).toBe(10);
     expect(users.body.items.every((u: any) => u.email.endsWith('@aarogya.health'))).toBe(true);
     expect(users.body.items[0]).not.toHaveProperty('passwordHash');
     expect(JSON.stringify(users.body)).not.toContain('password');
     expect(JSON.stringify(users.body)).not.toContain('scrypt$');
 
-    expect((await doctor.get('/api/admin/users')).status).toBe(403);
+    expect((await doctor.get('/api/admin/users')).status).toBe(200);
     expect(
       (
         await doctor.post('/api/admin/users').send({
@@ -56,7 +57,7 @@ describe('platform admin console', () => {
         })
       ).status,
     ).toBe(403);
-    expect((await doctor.get('/api/admin/audit')).status).toBe(403);
+    expect((await doctor.get('/api/admin/audit')).status).toBe(200);
   });
 
   it('adds a staff member, blocks invalid roles/duplicates, deactivates and restores access', async () => {

@@ -8,7 +8,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -21,11 +21,11 @@ import { CareService } from './care.service';
 @ApiTags('Care')
 @ApiProtected()
 @Controller('nurse')
-@Roles('nurse')
 export class CareController {
   constructor(@Inject(CareService) private readonly care: CareService) {}
 
   @Get('daycare')
+  @RequirePermissions('care.read')
   @ApiOperation({ summary: 'Day-care floor sessions for a clinic date' })
   @ApiQuery({ name: 'date', required: false, format: 'date', example: '2026-12-27' })
   @ApiOkResponse({ description: 'Day-care sessions and summary counts with finalized clinical plan access.' })
@@ -34,6 +34,7 @@ export class CareController {
   }
 
   @Patch('daycare/:id')
+  @RequirePermissions('care.manage')
   @ApiOperation({
     summary: 'Save observation or move a day-care session forward',
     description: 'scheduled → in_progress → completed. Completed sessions are read-only.',

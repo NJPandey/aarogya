@@ -266,10 +266,13 @@ describe('doctor overview and consultation lifecycle', () => {
     const admin = await loginAs(app, 'admin');
     const { visit } = await startConsultFor(doctor, 'Sunita Verma');
 
-    for (const agent of [nurse, pharmacist, lab, reception, admin]) {
-      const res = await agent.get(`/api/visits/${visit.id}`);
-      expect(res.status).toBe(403);
+    // Drafts are visible to the owning doctor, admin wildcard and other doctors
+    // (via visits.write); everyone without draft access is denied.
+    const assistant = await loginAs(app, 'assistant');
+    for (const agent of [nurse, pharmacist, lab, reception, assistant]) {
+      expect((await agent.get(`/api/visits/${visit.id}`)).status).toBe(403);
     }
+    expect((await admin.get(`/api/visits/${visit.id}`)).status).toBe(200);
     // Another doctor in the clinic can read the record for continuity.
     const rohan = await loginWith(app, 'rohan@aarogya.health', DEMO_PASSWORD);
     expect((await rohan.get(`/api/visits/${visit.id}`)).status).toBe(200);
@@ -295,7 +298,8 @@ describe('doctor overview and consultation lifecycle', () => {
 
     expect((await lab.get(`/api/visits/${visit.id}`)).status).toBe(403);
     expect((await reception.get(`/api/visits/${visit.id}`)).status).toBe(403);
-    expect((await admin.get(`/api/visits/${visit.id}`)).status).toBe(403);
+    expect((await assistant.get(`/api/visits/${visit.id}`)).status).toBe(200);
+    expect((await admin.get(`/api/visits/${visit.id}`)).status).toBe(200);
     expect((await doctor.get('/api/visits/not-a-visit')).status).toBe(404);
   });
 });

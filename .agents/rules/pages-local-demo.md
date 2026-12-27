@@ -15,10 +15,12 @@ The Pages site is a real interactive app, not a screenshot tour:
   `node:crypto` → Web Crypto `randomUUID`, and backend
   `database/db` / `shared/auth` → browser adapters.
 - Browser data: `frontend/src/demo/local-api.ts` maps the same API paths to the
-  **same Nest service classes**. The DB is sql.js loaded from
+  **same Nest service classes**, including `AccessService`, `IntakeService`,
+  `BillingService`, `PortalService`. Its `permit()` helper mirrors
+  `@RequirePermissions`; update it whenever a new capability is introduced. The DB is sql.js loaded from
   `frontend/public/demo/aarogya-demo.db` (generated, gitignored, built by
   `scripts/export-demo-db.ts` via real `seedDemo()`). Writes persist the full
-  SQLite image to localStorage key `aarogya-pages-demo-db-v1`.
+  SQLite image to localStorage key `aarogya-pages-demo-db-v2`.
 - Session user id lives in `aarogya-pages-demo-session-v1`. The bridge is
   empty in the Next app and only the Vite entry registers the local handler.
   `frontend/src/lib/local-api-bridge.ts` is empty until
@@ -49,7 +51,7 @@ E2E_STATIC_DEMO=1 E2E_SHOTS_DIR=/tmp/aarogya-pages-shots \
   npx playwright test -c playwright.demo.config.ts
 ```
 
-Expected: 11 passed. Then verify a fresh browser context can login, edit a
+Expected: 15 passed. Then verify a fresh browser context can login, edit a
 draft, reload and see the change; click Reset demo and confirm the seed text is
 back; ensure no request to `/api`. Never call the browser demo “production” —
 use Docker/GHCR for the secure multi-user clinic.

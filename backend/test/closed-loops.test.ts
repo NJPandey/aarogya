@@ -102,12 +102,14 @@ describe('diagnostics loop', () => {
     const worklist = await lab.get('/api/lab/orders');
     const order = worklist.body.items.find((o: any) => o.visitId === visit.id);
 
+    // Doctor has every operational permission (everything below admin).
     expect((await doctor.patch(`/api/lab/orders/${order.id}`).send({ action: 'collect' })).status).toBe(
-      403,
+      200,
     );
     expect((await lab.post(`/api/visits/${visit.id}/finalize`).send(makeDraft())).status).toBe(403);
     expect((await lab.put(`/api/visits/${visit.id}`).send(makeDraft())).status).toBe(403);
-    expect((await lab.get(`/api/patients/${visit.patient.id}`)).status).toBe(403);
+    // Lab technicians may see patient details + prescribed tests.
+    expect((await lab.get(`/api/patients/${visit.patient.id}`)).status).toBe(200);
   });
 });
 
@@ -272,7 +274,7 @@ describe('pharmacy and stock loop', () => {
       .send({});
     expect(disp.status).toBe(200);
 
-    expect((await doctor.get('/api/pharmacy/inventory')).status).toBe(403);
+    expect((await doctor.get('/api/pharmacy/inventory')).status).toBe(200);
     const inv = await pharmacist.get('/api/pharmacy/inventory');
     expect(inv.body.items.length).toBeGreaterThanOrEqual(12);
     expect(inv.body.items.every((m: any) => typeof m.lowStock === 'boolean')).toBe(true);

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { hasPermission } from '@/lib/access';
 import {
   followUpLabel,
   formatDate,
@@ -179,14 +180,14 @@ export function PatientProfileClient({
   const daycareSessions = data.daycareSessions ?? [];
   const latestVisit = visits[0] ?? null;
   const latestFinalized = finalizedVisits[0] ?? null;
-  const canPrescribeView = user?.role === 'doctor' || user?.role === 'nurse';
+  const canPrescribeView = hasPermission(user, 'visits.read');
 
   const today = todayISO();
   const activeAppointment =
-    user?.role === 'doctor'
+    hasPermission(user, 'appointments.consult')
       ? data.appointments.find(
           (appointment) =>
-            appointment.doctorId === user.id &&
+            appointment.doctorId === user?.id &&
             appointment.date === today &&
             (appointment.status === 'checked_in' || appointment.status === 'in_consult'),
         )
@@ -271,15 +272,15 @@ export function PatientProfileClient({
               {!startConsult.isPending && <ArrowRight size={16} />}
             </button>
           )}
-          {user?.role === 'doctor' && !activeAppointment && (
+          {hasPermission(user, 'appointments.consult') && !activeAppointment && (
             <span className="profile-action-note">No active visit today · reception can add them to the queue.</span>
           )}
-          {user?.role === 'receptionist' && (
+          {user?.homePath === '/reception' && (
             <Link href="/reception" className="btn btn-secondary btn-lg">
               <UserPlus size={16} /> Go to front desk
             </Link>
           )}
-          {user?.role === 'nurse' && (
+          {user?.homePath === '/nurse' && (
             <Link href="/nurse" className="btn btn-secondary btn-lg">
               <HeartPulse size={16} /> Go to care floor
             </Link>

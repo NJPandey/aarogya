@@ -18,7 +18,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -31,11 +31,11 @@ import { PharmacyService } from './pharmacy.service';
 @ApiTags('Pharmacy')
 @ApiProtected()
 @Controller('pharmacy')
-@Roles('pharmacist')
 export class PharmacyController {
   constructor(@Inject(PharmacyService) private readonly pharmacy: PharmacyService) {}
 
   @Get('prescriptions')
+  @RequirePermissions('pharmacy.read')
   @ApiOperation({
     summary: 'Prescription queue (pending and dispensed)',
     description: 'Finalized visits with medicine items, diagnosis and stock availability.',
@@ -46,6 +46,7 @@ export class PharmacyController {
   }
 
   @Post('prescriptions/:visitId/dispense')
+  @RequirePermissions('pharmacy.dispense')
   @HttpCode(200)
   @ApiOperation({
     summary: 'Dispense a finalized prescription atomically',
@@ -66,6 +67,7 @@ export class PharmacyController {
   }
 
   @Get('inventory')
+  @RequirePermissions('inventory.read')
   @ApiOperation({ summary: 'Medicine inventory with stock levels and reorder thresholds' })
   @ApiQuery({ name: 'q', required: false, description: 'Search by name, strength or form.' })
   @ApiOkResponse({ description: 'Inventory rows with lowStock flag.' })
@@ -74,6 +76,7 @@ export class PharmacyController {
   }
 
   @Post('inventory/:id/restock')
+  @RequirePermissions('inventory.manage')
   @HttpCode(200)
   @ApiOperation({ summary: 'Add stock units (never touches dispensed history)' })
   @ApiParam({ name: 'id', example: 'med-azithromycin' })

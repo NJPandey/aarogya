@@ -1,7 +1,16 @@
-export type Role = 'admin' | 'doctor' | 'receptionist' | 'nurse' | 'pharmacist' | 'lab';
+/** Role is a role-key string: built-in keys plus any admin-defined custom key. */
+export type Role = string;
 
-export const ALL_ROLES: Role[] = ['admin', 'doctor', 'receptionist', 'nurse', 'pharmacist', 'lab'];
-export const STAFF_ROLES: Role[] = ['doctor', 'receptionist', 'nurse', 'pharmacist', 'lab'];
+export const ALL_ROLES: Role[] = [
+  'admin',
+  'doctor',
+  'assistant',
+  'receptionist',
+  'nurse',
+  'pharmacist',
+  'lab',
+  'patient',
+];
 
 export interface ClinicInfo {
   id: string;
@@ -23,11 +32,19 @@ export interface PublicUser {
   clinicId: string;
   fullName: string;
   email: string;
-  role: Role;
   title: string | null;
   specialization: string | null;
   registrationNo: string | null;
   phone: string | null;
+  /** Role key (built-in or custom), role display name + seniority. */
+  role: Role;
+  roleId: string;
+  roleName: string;
+  level: number;
+  permissions: string[];
+  homePath: string;
+  managerId: string | null;
+  patientId: string | null;
   clinic: ClinicInfo;
 }
 

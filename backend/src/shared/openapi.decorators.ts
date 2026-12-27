@@ -11,7 +11,7 @@ import { ApiErrorResponse } from './openapi.models';
 
 /**
  * Composite Swagger decorators. They describe the same security + error
- * envelope enforced by AuthGuard, RolesGuard and AllExceptionsFilter.
+ * envelope enforced by AuthGuard, PermissionsGuard and AllExceptionsFilter.
  */
 export function ApiProtected() {
   return applyDecorators(

@@ -6,11 +6,11 @@
 
 | Gate | Result |
 |---|---|
-| Backend tests (`npm run test:api`) | **49 passed** across 9 files — 32 API integration, 7 domain unit, 4 config, 3 MVC architecture checks, 3 OpenAPI contract |
-| Frontend tests (`npm run test:web`) | **28 passed** across 4 files — 16 React Testing Library component/UI + 12 logic |
-| Coverage (`npm run test:api:coverage` · `test:web:coverage`) | backend **93.1% statements / 79.0% branches / 99.2% functions / 94.9% lines**; frontend **73.9% / 68.9% / 85.2% / 80.2%** (V8, enforced thresholds) |
-| Playwright E2E (`npm run test:e2e`) | **9 passed**, 0 skipped, 1 worker, ~41 s (extended after live-browser audit) |
-| Static Pages demo E2E (`npm run test:e2e:pages`) | **11 passed**, 0 skipped, ~40 s — same 9 journeys + 2 email-login/persistence/reset checks |
+| Backend tests (`npm run test:api`) | **56 passed** across 12 files — 39 API integration/migration, 7 domain unit, 4 config, 3 MVC architecture checks, 3 OpenAPI contract |
+| Frontend tests (`npm run test:web`) | **29 passed** across 4 files — 16 React Testing Library component/UI + 13 logic |
+| Coverage (`npm run test:api:coverage` · `test:web:coverage`) | backend **90.3% statements / 75.6% branches / 96.4% functions / 92.5% lines**; frontend **72.8% / 66.3% / 85.4% / 79.8%** (V8, enforced thresholds) |
+| Playwright E2E (`npm run test:e2e`) | **13 passed**, 0 skipped, 1 worker, ~47 s (RBAC hierarchy, custom roles, intake, billing, portal) |
+| Static Pages demo E2E (`npm run test:e2e:pages`) | **15 passed**, 0 skipped, ~45 s — same 13 journeys + 2 email-login/persistence/reset checks |
 | TypeScript (`npm run typecheck`) | passed (API + web) |
 | ESLint (`npm run lint`) | passed, 0 warnings |
 | Production build (`npm run build`) | passed — 14 Next routes, Nest `dist/main.js` |
@@ -38,14 +38,14 @@ Node **24.24.0** is required. The API test helper opens fresh SQLite per test, b
 Useful commands:
 
 ```bash
-npm run test:api          # 49 backend tests (integration, unit, config, architecture, OpenAPI)
-npm run test:web          # 28 frontend tests (logic + RTL component/UI)
+npm run test:api          # 56 backend tests (integration, unit, config, architecture, OpenAPI)
+npm run test:web          # 29 frontend tests (logic + RTL component/UI)
 npm test                  # both
 npm run test:api:coverage # V8 coverage with thresholds (backend)
 npm run test:web:coverage # V8 coverage with thresholds (frontend)
-npm run test:e2e          # needs `npm run build` first (9 server-backed journeys)
+npm run test:e2e          # needs `npm run build` first (13 server-backed journeys)
 npm run build:pages       # seed snapshot + Vite static Pages bundle
-npm run test:e2e:pages    # 11 checks against the static Pages bundle
+npm run test:e2e:pages    # 15 checks against the static Pages bundle
 npm run ci                # lint → typecheck → coverage tests → build
 ```
 
@@ -58,15 +58,18 @@ npm run ci                # lint → typecheck → coverage tests → build
 
 Test-first was strongest at the API/domain layer. Presentational polish was iterated through browser screenshots and E2E rather than pre-written CSS snapshots; after the 1.1.0 module split, the shared UI, login and printable record are now locked by 16 React Testing Library component tests too.
 
-## 3. Backend test matrix — 49 passing
+## 3. Backend test matrix — 56 passing
 
 | File | # | Coverage |
 |---|---:|---|
 | `auth-rbac.test.ts` | 7 | health/config; email+password login + hardened cookie; logout invalidation; all demo roles; unauth/cross-role blocks; search restriction; JSON error envelope + security headers |
 | `patients-appointments.test.ts` | 8 | role-projected patient list; patient 360; reception never receives clinical arrays; registration with `A1-0001` code, age, duplicate phone + force; reception board has no clinical fields; 15-min slots, token allocation, conflicts, check-in/cancel; walk-ins + day-care session creation; validation edges |
-| `clinical-flow.test.ts` | 5 | doctor Today queue/flags/results/follow-ups; idempotent start-consult + assignment/state checks; complete draft save with BMI and invalid-draft rejection; atomic finalize → handoffs → completed appointment → locked record; prescription projection by role (nurse/pharmacist only) |
-| `closed-loops.test.ts` | 7 | lab ordered→collected→processing→released with doctor notification + locked result; lab/clinical route separation; transactional dispense + stock deduction; stock-short rollback + restock + retry; custom untracked medicine; nurse sees finalized plan, records vitals/observations, start→complete lock; invalid transition + cancelled session hidden |
-| `admin-notifications.test.ts` | 5 | founder aggregates + plan usage + no clinical records; staff listing & admin-only access; add/duplicate/role rules, deactivate/restore and session invalidation; own notifications/read/read-all; notification cap + limit validation |
+| `clinical-flow.test.ts` | 5 | doctor Today queue/flags/results/follow-ups; idempotent start-consult + assignment/state checks; complete draft save with BMI and invalid-draft rejection; atomic finalize → handoffs → completed appointment → locked record; draft vs finalized projection by capability (nurse/pharmacist/assistant/admin paths) |
+| `closed-loops.test.ts` | 7 | lab ordered→collected→processing→released with doctor notification + locked result; permission-based lab/clinical boundaries (doctor is operational, lab patient view allowed); transactional dispense + stock deduction; stock-short rollback + restock + retry; custom untracked medicine; nurse sees finalized plan, records vitals/observations, start→complete lock; invalid transition + cancelled session hidden |
+| `admin-notifications.test.ts` | 5 | founder aggregates + plan usage + no clinical records; permission-scoped staff listing; add/duplicate/role rules, deactivate/restore and session invalidation; own notifications/read/read-all; notification cap + limit validation |
+| `access-hierarchy.test.ts` | 3 | role hierarchy/assignable flags; admin → doctor → two assistants → custom role delegation; level/permission-ceiling/self/admin guards; patient link + duplicate portal guard; password-free responses |
+| `role-lanes.test.ts` | 3 | intake vitals + BMI + doctor notification; receipts + numbering + totals; patient portal own-final-prescriptions/completed-labs/receipts + cross-patient isolation |
+| `role-migration.test.ts` | 1 | 1.2.0 fixed-role CHECK → users table rebuild preserving a doctor account, removing the CHECK, backfilling system roles + permissions |
 
 Coverage also includes: malformed JSON → `INVALID_JSON` 400, unknown API route 404, deactivated-user denial, password hashes never serialized, no-store auth responses, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
 
@@ -79,13 +82,13 @@ Additional backend files:
 | `app-config.test.ts` | 4 | safe defaults, production/security env parsing, demo-mode inheritance, DB path resolution, `toAppConfig` |
 | `architecture.test.ts` | 3 | `@Module`/`@Controller`/`@Injectable` presence per domain, controllers contain no SQL/fs/env/DB token leaks (meta health exempt), typed `@Body()` models + DTO classes exist |
 
-The 32 integration tests remain the behavioural core; the 7 domain, 4 config, 3 MVC architecture and 3 contract tests add fast feedback, lock startup parsing, stop controllers drifting into SQL, and keep Swagger tied to the real routes.
+The 39 integration/migration tests remain the behavioural core; the 7 domain, 4 config, 3 MVC architecture and 3 contract tests add fast feedback, lock startup parsing, stop controllers drifting into SQL, and keep Swagger tied to the real routes.
 
-## 4. Frontend logic matrix — 12 passing
+## 4. Frontend logic matrix — 13 passing
 
 `frontend/tests/logic.test.ts`:
 
-- every role maps to its own home; admin has zero clinical routes; each staff lane is allowed only where intended; all nav entries pass the role guard; exact-vs-prefix nav active logic;
+- home mapping for the eight built-in roles + unknown custom fallback; `*` admin can open every operational area but `/patient` still needs a linked patient identity; doctor is operational everywhere except `/admin`; assistant, reception, nurse, pharmacist, lab and patient stay in their capability lanes; a brand-new custom role gets only its own capability nav; `navForUser`/`canAccessPath` agree; exact-vs-prefix nav active logic;
 - date-only formatting without timezone drift; 12-hour slot labels; initials/short names; date arithmetic and follow-up language (Today/Tomorrow/Overdue); patient metadata + BMI null-safety; lab result unit de-duplication;
 - audit action labels, tone, icon mapping; metadata filtering (empty/null removed).
 
@@ -105,32 +108,37 @@ Frontend coverage includes `src/lib/{format,access,audit}.ts`,
 Thresholds: **70% statements, 60% branches, 70% functions, 70% lines** —
 enforced in both local `test:web:coverage` and CI.
 
-## 5. Browser E2E journey — 9 passing
+## 5. Browser E2E journey — 13 passing
 
 Spec: `e2e/aarogya.spec.ts` (serial, one worker, viewport 1440×1000 except mobile test). Playwright `webServer` starts:
 
 1. `node scripts/e2e-api.ts` → deletes `data/e2e.db*` then spawns the **built** Nest entry `backend/dist/main.js` with `API_PORT=8787`, `DB_PATH=<repo>/data/e2e.db`, `SEED_DEMO=true`, `COOKIE_SECURE=false`.
 2. `next start -p 3100` (rewrites `/api` → `:8787`). `npm run build` must run before E2E.
 
-The nine tests:
+The thirteen tests:
 
-1. **Auth gate** — unauthenticated `/doctor` redirects to `/login`; all six demo tiles + brand hero visible.
-2. **Doctor — Sunita** — Today queue; previous-visit rail; **click Add medicine → blank in-progress row autosaves without error → remove**; complaint/duration/severity slider; 8 vitals + BMI; **BP systolic alone autosaves; review shows “Enter both systolic and diastolic blood pressure” blocker and disables finalize**; history/exam/reasoning notes; two diagnoses (primary + secondary); quick HbA1c investigation; quick Metformin with changed duration 14 / quantity 28; 3 lifestyle suggestions; 2-week follow-up; wait for Saved; **reload** and verify draft persisted; review modal prescription preview & no blockers; finalize → success; print-ready prescription page contains patient/doctor/medicine/test/advice/allergy.
+1. **Auth gate** — unauthenticated `/doctor` redirects to `/login`; all eight built-in demo tiles + brand hero visible.
+2. **Doctor — Sunita** — Today queue; **reception intake panel shows seed vitals (sugar 142 mg/dL)**; previous-visit rail; **click Add medicine → blank in-progress row autosaves without error → remove**; complaint/duration/severity slider; 8 vitals + BMI; **BP systolic alone autosaves; review shows “Enter both systolic and diastolic blood pressure” blocker and disables finalize**; history/exam/reasoning notes; two diagnoses (primary + secondary); quick HbA1c investigation; quick Metformin with changed duration 14 / quantity 28; 3 lifestyle suggestions; 2-week follow-up; wait for Saved; **reload** and verify draft persisted; review modal prescription preview & no blockers; finalize → success; print-ready prescription page contains patient/doctor/medicine/test/advice/allergy.
 3. **Doctor — Devendra** — finalize a second consultation with diagnosis E11.5 + Paracetamol + advice + 1-week follow-up so the day-care nurse can read a real plan.
 4. **Lab + doctor inbox** — collect → process → enter 7.8 % / high / reference range / notes → release → completed row shows value; new doctor session sees “Lab result ready · Sunita Verma”, clicks it → deep links `/patients/pat-01?tab=labs` with active Labs tab + new record.
 5. **Pharmacy + inventory** — open Sunita Rx drawer, verify diagnosis + medicine → dispense 1 → removed from pending; Metformin stock **240 → 212** (28 dispensed); Azithromycin shows Low → restock +10 → 16 and Low removed.
 6. **Nurse** — Devendra's doctor plan visible (E11.5, Paracetamol, advice); enter systolic/diastolic/pulse/temp/SpO₂/weight + notes; Save; Start care; Complete care; fields disabled, “Care complete” banner.
-7. **Reception** — check in Ramesh → Waiting; cancel via confirmation modal → Cancelled; register **Asha E2E** (DOB 1992-04-10, O+, phone) → booking modal auto-opens with patient picked; select first doctor, slot 3:00 pm, check-in toggle true by default, reason → Confirm → toast token 08, board row shows Waiting/Token 08; patient list → Sunita profile shows **privacy note, no tabs**, and no diagnosis/medicine text.
-8. **Admin** — overview has Clinic Pro plan, 7-day chart, no clinical words; Team & access → add **Dr. Nisha E2E** (doctor, password) → pause access → restore; Audit trail filtered to Nisha shows added/paused/restored; navigating to `/patients` shows forbidden panel and zero patient rows.
+7. **Reception** — check in Ramesh → Waiting; cancel via confirmation modal → Cancelled; register **Asha E2E** (DOB 1992-04-10, O+, phone) → booking modal auto-opens with patient picked; select first doctor, slot 3:00 pm, check-in toggle true by default, reason → Confirm → toast token 08, board row shows Waiting/Token 08; **open Record vitals → fill 54 kg/158 cm/118-76 BP/pulse/temp/SpO₂/sugar 104 + notes → Save → toast and board row shows BP/Sugar without refresh**; patient list → Sunita profile shows **privacy note, no tabs**, and no diagnosis/medicine text.
+8. **Admin** — overview has Clinic Pro plan, 7-day chart; Team & access → add **Dr. Nisha E2E** (doctor, password) → pause access → restore; Audit trail filtered to Nisha shows added/paused/restored; now/admin can open the clinical patient profile (full `*` access) and sees the diagnosis — the old “admin has no clinical access” assertion is deliberately replaced.
 9. **Command palette + theme + mobile** — Ctrl+K type a no-match query → Esc → reopen palette confirms query was cleared → search Sunita → patient profile; toggle dark theme → persists across reload; back to light; set viewport 390×844 → no horizontal overflow on doctor/patient list; mobile menu opens sidebar, navigation closes it; screenshot recorded.
+10. **Assistant → custom role → delegate account** — assistant lands `/team`; opens role builder, creates **E2E Sample Collector** at level 30 with `patients.read`, `labs.read`, `labs.manage`, sees it in the role catalogue; Team → Add person selects the custom role → creates **Rekha E2E**.
+11. **Custom role account** — email/password login for Rekha lands `/lab`; nav has lab + patients but not Team; navigating to `/team` shows the Forbidden panel.
+12. **Billing receipt** — receptionist opens `/billing`, sees seeded R-00001, opens New receipt (Sunita, INR 300, procedure, cash), gets **R-00004** and sees it in the ledger.
+13. **Patient portal** — seeded patient lands `/patient` with only `My health` in nav, sees Sunita only, HbA1c 7.8, receipt R-00004; opens the latest prescription modal (Metformin, type 2 diabetes) and `/patients` is forbidden.
 
-Screenshots: `docs/screenshots/20-doctor-today.png` … `34-patients-mobile.png` (fresh E2E run), plus `01`–`16` from the manual visual pass.
 
-### 5.1 Static GitHub Pages demo E2E — 11 passing
+Screenshots: `docs/screenshots/20-doctor-today.png` … `37-patient-portal.png` (fresh 1.3.0 E2E run), plus `01`–`16` from the manual visual pass.
+
+### 5.1 Static GitHub Pages demo E2E — 15 passing
 
 `playwright.demo.config.ts` builds nothing itself: run `npm run build:pages` first
 (CI does). It then starts `scripts/static-demo-server.mjs` and runs the **same
-9 cross-role journeys from `aarogya.spec.ts`**, with hash routes and a shared
+13 capability journeys from `aarogya.spec.ts`**, with hash routes and a shared
 browser context so localStorage behaves like the server DB. Between tests the
 fixture clears only the session key; the database persists.
 
@@ -179,14 +187,14 @@ Performed in real Chrome against the production build; findings and fixes are in
 
 ## 8. Exit criteria
 
-- [x] Backend: **49/49** (32 integration + 7 unit + 4 config + 3 architecture + 3 OpenAPI), 0 skipped.
-- [x] Frontend: **28/28** (16 RTL component/UI + 12 logic), 0 skipped.
+- [x] Backend: **56/56** (39 integration/migration + 7 unit + 4 config + 3 architecture + 3 OpenAPI), 0 skipped.
+- [x] Frontend: **29/29** (16 RTL component/UI + 13 logic), 0 skipped.
 - [x] V8 coverage thresholds pass for backend and frontend; CI uploads coverage artifacts.
-- [x] Browser E2E: **9/9**, 0 skipped, fresh DB.
-- [x] Static Pages demo E2E: **11/11**, 0 skipped (same 9 + 2 auth/persistence/reset checks).
+- [x] Browser E2E: **13/13**, 0 skipped, fresh DB.
+- [x] Static Pages demo E2E: **15/15**, 0 skipped (same 13 + 2 auth/persistence/reset checks).
 - [x] `npm run build`, `npm run typecheck`, `npm run lint` clean.
 - [x] Desktop screenshots, dark theme and 390px mobile overflow check.
-- [x] README, HLD, LLD, operations/CI docs updated to the NestJS + Next.js code.
+- [x] README, HLD, LLD, operations/CI docs, RBAC guide and agent rules updated to the 1.3 capability model.
 - [x] GitHub Pages interactive demo live at https://njpandey.github.io/aarogya/ (Vite + browser-local sql.js/localStorage, built via Docker, deployed + smoke-tested by CI; legacy tour at `/tour/`).
 - [ ] Full-stack public URL: requires a container host account/secret not available in this environment. CI publishes the deployable GHCR image and ships an optional deploy workflow; the working local production demo is on `http://127.0.0.1:3000`.
 

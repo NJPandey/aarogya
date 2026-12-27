@@ -10,7 +10,7 @@
 | Surface | Status |
 |---|---|
 | Local production build | **Running and verified** — `http://127.0.0.1:3000` (Next + Nest, seeded demo DB) |
-| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 49 backend + 28 frontend + 9 Next/Nest Playwright + 11 static-Pages Playwright checks; coverage thresholds pass |
+| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 56 backend + 29 frontend + 13 Next/Nest Playwright + 15 static-Pages Playwright checks; coverage thresholds pass |
 | Source repo + GitHub Actions | Public [NJPandey/aarogya](https://github.com/NJPandey/aarogya) · [Actions](https://github.com/NJPandey/aarogya/actions) — **10-job** CI/CD pipeline (lint → tests → build → E2E → Docker/GHCR → Pages) |
 | GHCR container image | `ghcr.io/njpandey/aarogya:latest` + `:<git-sha>`; built and container-smoke-tested by the workflow |
 | GitHub Pages interactive demo | **Live:** https://njpandey.github.io/aarogya/ — full Vite app with browser-local sql.js SQLite + localStorage; built in Docker `pages-artifact`, deployed by `deploy-pages`; legacy tour at `/tour/` |
@@ -23,7 +23,7 @@ CI builds this reproducible Docker Pages artifact for the public demo while
 the runnable NestJS + Next.js + SQLite image goes to GHCR. Turning the
 `deploy.yml` host hook on is the one remaining step for a full-stack public
 URL; no hosting account credentials were available in the build environment.
-Current release: **1.2.0** (`CHANGELOG.md`; all three package manifests aligned,
+Current release: **1.3.0** (`CHANGELOG.md`; all three package manifests aligned,
 enforced by `npm run version:check`). Full demo architecture and limits:
 [09-PAGES-DEMO.md](09-PAGES-DEMO.md).
 
@@ -43,7 +43,7 @@ Browsers only talk to the web port. In Docker both are started by
 The API publishes its contract at `/api/docs` (Swagger UI), `/api/openapi.json`
 (OpenAPI 3.1.0) and `/api/openapi.yaml`. These are served by NestJS in every
 runtime (local and Docker); the docs describe the cookie-auth `aarogya_session`
-scheme and never bypass the role guards. If nothing is listening on `:8787`,
+scheme and never bypass the permission guards. If nothing is listening on `:8787`,
 use the Next rewrite at `http://127.0.0.1:3000/api/docs`.
 
 Node **24** is required (engines ≥22.5 for built-in `node:sqlite`, but CI/dev
@@ -77,7 +77,7 @@ variables override `.env`.
 
 First boot with `SEED_DEMO=true` seeds “Aarogya OPD & Day Care” with 16 synthetic
 patients, 20 visits, 10 appointments today and demo staff. The login page shows
-six role tiles; **all demo accounts use password `Aarogya@2026`**.
+eight role tiles; **all demo accounts use password `Aarogya@2026`**. The seeded doctor assistant and patient portal accounts are in [11-RBAC-AND-ROLE-GUIDE.md](11-RBAC-AND-ROLE-GUIDE.md#5-seeded-access-accounts).
 
 ### 3.2 Production (real clinic) first boot
 
@@ -193,7 +193,7 @@ The public site is nonetheless the **full AarogyaOS app**: a Vite + HashRouter
 bundle of the real Next pages and the same Nest service classes
 (`frontend/src/demo/`, `frontend/vite.config.mts`). Instead of `node:sqlite`,
 the browser loads a snapshot of the real seeded clinic into sql.js; the local
-API router persists every change to `localStorage` (`aarogya-pages-demo-db-v1`)
+API router persists every change to `localStorage` (`aarogya-pages-demo-db-v2`)
 and keeps the signed-in user id in `aarogya-pages-demo-session-v1`.
 
 Try it: choose a demo role or use `ananya@aarogya.health` / `Aarogya@2026`.
@@ -227,7 +227,7 @@ Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded server DB (9 journeys) **and a Vite Pages build (11 checks, Chromium)** → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built interactive GitHub Pages demo → 10 curl-smoke the live Pages URL |
+| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded server DB (13 journeys) **and a Vite Pages build (15 checks, Chromium)** → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built interactive GitHub Pages demo → 10 curl-smoke the live Pages URL |
 | `deploy.yml` | manual `workflow_dispatch` | environment `production`: validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, calls the host deploy hook, polls `/api/health` up to 10 min, runs `scripts/smoke.mjs` |
 | `release.yml` | tag `v*` | lint/typecheck/tests/build, source tarball + SHA-256, GitHub Release notes |
 
@@ -246,9 +246,9 @@ report/screens and test-results (always). Artifacts expire in 3–14 days.
      `backend/dist/main.js` on `:8787` with `SEED_DEMO=true`, `DEMO_MODE=true`,
      `COOKIE_SECURE=false`;
    - `next start -p 3100` → `/api` rewrites to `:8787`.
-3. The serial journey (all 6 roles) runs in ~41 s. Server logs are piped on failure.
+3. The serial journey (eight built-in roles + a custom delegated role) runs in ~47 s. Server logs are piped on failure.
 4. `npm run build:pages` then builds the static Vite demo; `npm run test:e2e:pages`
-   runs the same 9 journeys plus 2 auth/persistence/reset checks (11 total, ~40 s)
+   runs the same 13 journeys plus 2 auth/persistence/reset checks (15 total, ~45 s)
    against `scripts/static-demo-server.mjs` on `:4174`.
 
 `npm run build` must precede server E2E because its webserver uses compiled API + `.next`.
@@ -345,12 +345,12 @@ alternative; avoid copying a live DB while WAL writes are happening.
 
 Health: `GET /api/health` → `{status:'ok',db:'ok',time,service:'aarogya-os'}`.
 Logs: Nest route table at startup without bodies; avoid logging patient data.
-The clinic's activity trail is `/admin/audit` (admin-only; no clinical narrative).
+The clinic's activity trail is `/admin/audit` (admin.audit.read; admin + doctor + custom grantees; no clinical narrative in metadata).
 
 ## 10. Scaling path (explicitly future)
 
-- One clinic = single instance today. `clinic_id` columns and role guards are
-  already in place; a shared Postgres adapter + tenant resolver is the main change
+- One clinic = single instance today. `clinic_id` columns and permission
+  guards are already in place; a shared Postgres adapter + tenant resolver is the main change
   for multi-tenant. Add opaque tenant slug to login + sessions before this.
 - Postgres runtime and connection pool via a DB adapter; keep prepared/SQL
   semantics behind repository methods in services.

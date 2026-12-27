@@ -21,13 +21,14 @@ import {
 } from './auth';
 import { AppError } from './errors';
 import { DB_TOKEN } from './tokens';
-import type { Role } from './types';
+import { hasPermission, type Permission } from './permissions';
 
 const PUBLIC_KEY = 'aarogya:public';
-const ROLES_KEY = 'aarogya:roles';
+const PERMISSIONS_KEY = 'aarogya:permissions';
 
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
-export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
+export const RequirePermissions = (...permissions: Permission[]) =>
+  SetMetadata(PERMISSIONS_KEY, permissions);
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -57,22 +58,25 @@ export class AuthGuard implements CanActivate {
 }
 
 @Injectable()
-export class RolesGuard implements CanActivate {
+export class PermissionsGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const required =
-      (Reflect.getMetadata(ROLES_KEY, context.getHandler()) as Role[] | undefined) ??
-      (Reflect.getMetadata(ROLES_KEY, context.getClass()) as Role[] | undefined);
+      (Reflect.getMetadata(PERMISSIONS_KEY, context.getHandler()) as Permission[] | undefined) ??
+      (Reflect.getMetadata(PERMISSIONS_KEY, context.getClass()) as Permission[] | undefined);
     if (!required || required.length === 0) return true;
     const request = context.switchToHttp().getRequest<Request>();
     const user = request.auth?.user;
     if (!user) {
       throw new AppError(401, 'UNAUTHENTICATED', 'Please sign in to continue.');
     }
-    if (!required.includes(user.role)) {
-      throw new AppError(403, 'FORBIDDEN', 'Your role does not have access to this area.', {
-        required,
-        actual: user.role,
-      });
+    const missing = required.filter((permission) => !hasPermission(user, permission));
+    if (missing.length > 0) {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Your role does not have access to this area.',
+        { required, missing, actualRole: user.role },
+      );
     }
     return true;
   }
@@ -143,4 +147,3 @@ export class AllExceptionsFilter implements ExceptionFilter {
     });
   }
 }
-

@@ -9,6 +9,7 @@ import {
   CalendarPlus,
   Check,
   Clock,
+  HeartPulse,
   ConciergeBell,
   LoaderCircle,
   Phone,
@@ -17,6 +18,8 @@ import {
   Users,
 } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { hasPermission } from '@/lib/access';
 import {
   formatDate,
   formatTime,
@@ -27,6 +30,7 @@ import { useDebouncedValue, useDocumentTitle } from '@/lib/hooks';
 import type {
   Appointment,
   DoctorSummary,
+  IntakeVitalsRecord,
   PatientListItem,
   ReceptionOverview,
 } from '@/lib/types';
@@ -46,6 +50,7 @@ import {
 } from '@/components/ui';
 import { CategoryArt } from '@/components/art';
 import { RegisterPatientModal } from '@/components/register-patient-modal';
+import { IntakeVitalsModal } from '@/components/intake-vitals-modal';
 import { useToast } from '@/components/toast';
 
 interface PatientPick {
@@ -443,6 +448,7 @@ function BookingModal({
 
 export default function ReceptionPage() {
   useDocumentTitle('Front desk');
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const today = todayISO();
@@ -452,6 +458,7 @@ export default function ReceptionPage() {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingSeed, setBookingSeed] = useState<BookingSeed>({ patient: null, type: 'opd' });
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
+  const [intakeTarget, setIntakeTarget] = useState<Appointment | null>(null);
 
   const overview = useQuery({
     queryKey: ['reception', 'overview', date],
@@ -459,6 +466,16 @@ export default function ReceptionPage() {
     refetchInterval: 30_000,
   });
   const data = overview.data;
+  const intakeQuery = useQuery({
+    queryKey: ['intake', date],
+    queryFn: () => api<{ date: string; items: IntakeVitalsRecord[] }>(`/intake?date=${date}`),
+    enabled: hasPermission(user, 'intake.read'),
+    refetchInterval: 30_000,
+  });
+  const intakeByAppointment = new Map(
+    (intakeQuery.data?.items ?? []).map((record) => [record.appointmentId, record]),
+  );
+  const canRecordIntake = hasPermission(user, 'intake.record');
 
   const checkIn = useMutation({
     mutationFn: (id: string) =>
@@ -667,6 +684,9 @@ export default function ReceptionPage() {
                     const canCheckIn = appointment.status === 'booked';
                     const canCancel = appointment.status === 'booked' || appointment.status === 'checked_in';
                     const isChecking = checkIn.isPending && checkIn.variables === appointment.id;
+                    const intakeRecord = intakeByAppointment.get(appointment.id);
+                    const canRecordIntakeNow =
+                      canRecordIntake && !['completed', 'cancelled'].includes(appointment.status);
                     return (
                       <article key={appointment.id} className={cx('board-row', appointment.status === 'cancelled' && 'is-cancelled')}>
                         <div className="board-time">
@@ -686,6 +706,23 @@ export default function ReceptionPage() {
                             </a>
                           </div>
                           <p className="board-reason">{appointment.reason || 'General consultation'}</p>
+                          {intakeRecord && (
+                            <div className="board-doc-line" aria-label="Pre-consult vitals recorded">
+                              <HeartPulse size={14} />
+                              <span>
+                                {[
+                                  intakeRecord.bpSystolic !== null && intakeRecord.bpDiastolic !== null
+                                    ? `BP ${intakeRecord.bpSystolic}/${intakeRecord.bpDiastolic}`
+                                    : null,
+                                  intakeRecord.spo2 !== null ? `SpO₂ ${intakeRecord.spo2}%` : null,
+                                  intakeRecord.bloodSugarMgDl !== null ? `Sugar ${intakeRecord.bloodSugarMgDl} mg/dL` : null,
+                                  intakeRecord.weightKg !== null ? `${intakeRecord.weightKg} kg` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || 'Vitals recorded'}
+                              </span>
+                            </div>
+                          )}
                           <div className="board-doc-line">
                             <Stethoscope size={14} />
                             {appointment.doctor.fullName}
@@ -707,6 +744,16 @@ export default function ReceptionPage() {
                                 aria-label={`Check in ${appointment.patient.fullName}`}
                               >
                                 {isChecking ? 'Checking in…' : 'Check in'}
+                              </button>
+                            )}
+                            {canRecordIntakeNow && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => setIntakeTarget(appointment)}
+                                aria-label={`${intakeRecord ? 'Edit' : 'Record'} vitals for ${appointment.patient.fullName}`}
+                              >
+                                {intakeRecord ? 'Edit vitals' : 'Record vitals'}
                               </button>
                             )}
                             {canCancel && (
@@ -863,6 +910,15 @@ export default function ReceptionPage() {
           </p>
         )}
       </Modal>
+
+      {intakeTarget && (
+        <IntakeVitalsModal
+          key={intakeTarget.id}
+          appointment={intakeTarget}
+          record={intakeByAppointment.get(intakeTarget.id) ?? null}
+          onClose={() => setIntakeTarget(null)}
+        />
+      )}
     </div>
   );
 }

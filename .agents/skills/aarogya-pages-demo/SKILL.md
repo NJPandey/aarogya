@@ -25,12 +25,12 @@ Writes go back to localStorage after every local API request.
    `npm run build:pages` (calls `scripts/export-demo-db.ts`).
 3. If adding a route used by the demo: add it to
    `frontend/src/demo/routes.tsx` and handle it in `local-api.ts`, with the
-   same role guard as the Nest controller. Keep route paths hash-compatible.
+   same capability (`permit`) guard as the Nest controller. Keep route paths hash-compatible.
 4. Do not import Node-only modules into the demo graph. Current Vite aliases:
    `node:crypto`, `@nestjs/common`, `next/link`, `next/navigation`,
    `backend/src/database/db`, `backend/src/shared/auth` (see
    `frontend/vite.config.mts`).
-5. Data keys: `aarogya-pages-demo-db-v1` (base64 sql.js image) and
+5. Data keys: `aarogya-pages-demo-db-v2` (base64 sql.js image) and
    `aarogya-pages-demo-session-v1` (user id). `Reset demo` clears both;
    never drop/alter the fixed disclosure bar.
 6. Run:
@@ -41,8 +41,8 @@ E2E_STATIC_DEMO=1 E2E_SHOTS_DIR=/tmp/aarogya-pages-shots \
   npx playwright test -c playwright.demo.config.ts
 ```
 
-Expected: 11 passed (9 original journey + 2 demo auth/persistence). Then also
-run `npm run test:e2e` (9) to prove the server app still works.
+Expected: 15 passed (13 journeys + 2 demo auth/persistence). Then also
+run `npm run test:e2e` (13) to prove the server app still works.
 
 ## Gotchas
 

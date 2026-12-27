@@ -1,29 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Db } from '../../database/db';
-import { addDays, nowIso, parseJson, todayInClinic, withTransaction } from '../../database/db';
-import { hashPassword } from '../../shared/auth';
+import { addDays, parseJson, todayInClinic } from '../../database/db';
 import { AppError } from '../../shared/errors';
 import { DB_TOKEN } from '../../shared/tokens';
-import { STAFF_ROLES, type AuthContext, type Role } from '../../shared/types';
-import { Validator, requireBody } from '../../shared/validation';
-import { actorFrom, writeAudit } from '../../shared/domain';
-
-function mapAdminUser(row: any): any {
-  return {
-    id: row.id,
-    fullName: row.full_name,
-    email: row.email,
-    role: row.role,
-    title: row.title ?? null,
-    specialization: row.specialization ?? null,
-    registrationNo: row.registration_no ?? null,
-    phone: row.phone ?? null,
-    isActive: row.is_active === 1,
-    createdAt: row.created_at,
-    lastLoginAt: row.last_login_at ?? null,
-  };
-}
+import type { AuthContext } from '../../shared/types';
 
 function listAudit(db: Db, clinicId: string, limit: number): any[] {
   const rows = db
@@ -63,13 +43,17 @@ export class AdminService {
       .get(user.clinicId) as any;
     const roleRows = this.db
       .prepare(
-        'SELECT role, COUNT(*) AS total, COALESCE(SUM(is_active), 0) AS active FROM users WHERE clinic_id = ? GROUP BY role',
+        `SELECT u.role AS role, COUNT(*) AS total, COALESCE(SUM(u.is_active), 0) AS active
+         FROM users u JOIN roles r ON r.clinic_id = u.clinic_id AND r.key = u.role
+         WHERE u.clinic_id = ? GROUP BY u.role`,
       )
       .all(user.clinicId) as any[];
     const activeByRole: Record<string, number> = {};
     let staffTotal = 0;
     let staffActive = 0;
     for (const r of roleRows) {
+      // Patient portal accounts are not clinic seats.
+      if (r.role === 'patient') continue;
       activeByRole[r.role] = Number(r.active);
       staffTotal += Number(r.total);
       staffActive += Number(r.active);
@@ -78,6 +62,7 @@ export class AdminService {
       total: staffTotal,
       active: staffActive,
       doctors: activeByRole.doctor ?? 0,
+      assistants: activeByRole.assistant ?? 0,
       receptionists: activeByRole.receptionist ?? 0,
       nurses: activeByRole.nurse ?? 0,
       pharmacists: activeByRole.pharmacist ?? 0,
@@ -164,123 +149,6 @@ export class AdminService {
       planUsage,
       recentAudit: listAudit(this.db, user.clinicId, 8),
     };
-  }
-
-  users(auth: AuthContext) {
-    const rows = this.db
-      .prepare('SELECT * FROM users WHERE clinic_id = ? ORDER BY rowid')
-      .all(auth.user.clinicId) as any[];
-    return { items: rows.map(mapAdminUser) };
-  }
-
-  createUser(auth: AuthContext, rawBody: unknown) {
-    const actor = auth.user;
-    const body = requireBody(rawBody);
-    if (body.role === 'admin') {
-      throw new AppError(
-        400,
-        'ROLE_NOT_ALLOWED',
-        'Platform admin accounts are managed by the founder only.',
-      );
-    }
-    const v = new Validator();
-    const fullName = v.str(body.fullName, 'fullName', { min: 2, max: 120 });
-    const email = v.email(body.email);
-    const role = v.oneOf(body.role, 'role', STAFF_ROLES as readonly Role[]);
-    const password = v.str(body.password, 'password', { min: 8, max: 200 });
-    const title = v.str(body.title, 'title', { optional: true, max: 100, defaultValue: '' });
-    const specialization = v.str(body.specialization, 'specialization', {
-      optional: true,
-      max: 100,
-      defaultValue: '',
-    });
-    const registrationNo = v.str(body.registrationNo, 'registrationNo', {
-      optional: true,
-      max: 60,
-      defaultValue: '',
-    });
-    const phone =
-      body.phone === undefined || body.phone === null || body.phone === ''
-        ? null
-        : v.phone(body.phone, 'phone', true);
-    v.assert();
-
-    const existing = this.db
-      .prepare('SELECT id FROM users WHERE lower(email) = lower(?)')
-      .get(email);
-    if (existing) throw new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists.');
-
-    const id = randomUUID();
-    const at = nowIso();
-    withTransaction(this.db, () => {
-      this.db
-        .prepare(
-          `INSERT INTO users
-             (id, clinic_id, full_name, email, password_hash, role, title, specialization,
-              registration_no, phone, is_active, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-        )
-        .run(
-          id,
-          actor.clinicId,
-          fullName,
-          email,
-          hashPassword(password),
-          role,
-          title || null,
-          specialization || null,
-          registrationNo || null,
-          phone,
-          at,
-        );
-      writeAudit(this.db, actorFrom(auth), 'user.created', 'user', id, {
-        email,
-        role,
-        fullName,
-      });
-    });
-    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any;
-    return { user: mapAdminUser(row) };
-  }
-
-  updateUser(auth: AuthContext, targetId: string, rawBody: unknown) {
-    const actor = auth.user;
-    const target = this.db
-      .prepare('SELECT * FROM users WHERE id = ? AND clinic_id = ?')
-      .get(targetId, actor.clinicId) as any;
-    if (!target) throw new AppError(404, 'USER_NOT_FOUND', 'Staff member not found.');
-    if (target.id === actor.id) {
-      throw new AppError(
-        400,
-        'SELF_ACTION_NOT_ALLOWED',
-        'You cannot deactivate your own platform admin account.',
-      );
-    }
-    if (target.role === 'admin') {
-      throw new AppError(400, 'ROLE_NOT_ALLOWED', 'Platform admin accounts cannot be changed here.');
-    }
-    const body = requireBody(rawBody);
-    const v = new Validator();
-    const isActive = v.bool(body.isActive, 'isActive');
-    v.assert();
-    const next = isActive ? 1 : 0;
-    if (target.is_active === next) {
-      return { user: mapAdminUser(target) };
-    }
-    withTransaction(this.db, () => {
-      this.db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(next, target.id);
-      if (!isActive) this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
-      writeAudit(
-        this.db,
-        actorFrom(auth),
-        isActive ? 'user.reactivated' : 'user.deactivated',
-        'user',
-        target.id,
-        { email: target.email, role: target.role, fullName: target.full_name },
-      );
-    });
-    const updated = this.db.prepare('SELECT * FROM users WHERE id = ?').get(target.id) as any;
-    return { user: mapAdminUser(updated) };
   }
 
   audit(auth: AuthContext, rawLimit?: string) {

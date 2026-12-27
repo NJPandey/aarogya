@@ -17,7 +17,7 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -30,11 +30,11 @@ import { VisitsService } from './visits.service';
 @ApiTags('Visits')
 @ApiProtected()
 @Controller('visits')
-@Roles('doctor', 'nurse', 'pharmacist')
 export class VisitsController {
   constructor(@Inject(VisitsService) private readonly visits: VisitsService) {}
 
   @Get(':id')
+  @RequirePermissions('visits.read')
   @ApiOperation({
     summary: 'Read a visit',
     description:
@@ -47,8 +47,8 @@ export class VisitsController {
     return this.visits.get(req.auth!, id);
   }
 
-  @Roles('doctor')
   @Put(':id')
+  @RequirePermissions('visits.write')
   @ApiOperation({
     summary: 'Autosave an in-progress consultation draft',
     description:
@@ -64,8 +64,8 @@ export class VisitsController {
     return this.visits.saveDraft(req.auth!, id, body);
   }
 
-  @Roles('doctor')
   @Post(':id/finalize')
+  @RequirePermissions('visits.write')
   @HttpCode(200)
   @ApiOperation({
     summary: 'Atomically finalize the consultation and fan out handoffs',

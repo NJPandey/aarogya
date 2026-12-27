@@ -31,12 +31,13 @@ import {
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import {
-  NAV_BY_ROLE,
-  ROLE_LABEL,
   ROLE_SHORT,
   canAccessPath,
-  homeForRole,
+  hasPermission,
+  homeForUser,
   isNavActive,
+  navForUser,
+  roleLabel,
   type NavItem,
 } from '@/lib/access';
 import {
@@ -49,13 +50,10 @@ import type {
   NotificationItem,
   NotificationsResponse,
   PatientListItem,
-  Role,
   User,
 } from '@/lib/types';
 import { AppIcon, BrandLockup } from './art';
 import { Avatar, cx } from './ui';
-
-const SEARCH_ROLES: Role[] = ['doctor', 'receptionist', 'nurse'];
 
 function breadcrumbsFor(pathname: string): Array<{ label: string; href?: string }> {
   if (pathname === '/doctor') return [{ label: 'Today' }];
@@ -74,6 +72,9 @@ function breadcrumbsFor(pathname: string): Array<{ label: string; href?: string 
     return [{ label: 'Pharmacy', href: '/pharmacy' }, { label: 'Inventory' }];
   }
   if (pathname === '/lab') return [{ label: 'Lab worklist' }];
+  if (pathname === '/team') return [{ label: 'Team & roles' }];
+  if (pathname === '/billing') return [{ label: 'Billing & receipts' }];
+  if (pathname === '/patient') return [{ label: 'My health' }];
   if (pathname === '/admin') return [{ label: 'Platform overview' }];
   if (pathname === '/admin/team') {
     return [{ label: 'Platform', href: '/admin' }, { label: 'Team & access' }];
@@ -226,18 +227,18 @@ function NotificationBell() {
 function CommandPalette({
   open,
   onClose,
-  role,
+  user,
 }: {
   open: boolean;
   onClose: () => void;
-  role: Role;
+  user: User;
 }) {
   const router = useRouter();
   const [q, setQ] = useState('');
   const debounced = useDebouncedValue(q, 220);
   const [selected, setSelected] = useState(0);
-  const canSearch = SEARCH_ROLES.includes(role);
-  const actions = NAV_BY_ROLE[role];
+  const canSearch = hasPermission(user, 'patients.read');
+  const actions = navForUser(user);
 
   useEffect(() => {
     if (!open) return;
@@ -262,7 +263,7 @@ function CommandPalette({
   }, [open]);
 
   const search = useQuery({
-    queryKey: ['search', debounced, role],
+    queryKey: ['search', debounced, user.id],
     queryFn: () =>
       api<{ patients: PatientListItem[] }>(`/search?q=${encodeURIComponent(debounced.trim())}`),
     enabled: open && canSearch && debounced.trim().length > 0,
@@ -416,14 +417,14 @@ function CommandPalette({
 }
 
 function Topbar({
-  role,
+  user,
   pathname,
   onMenu,
   onSearch,
   theme,
   onTheme,
 }: {
-  role: Role;
+  user: User;
   pathname: string;
   onMenu: () => void;
   onSearch: () => void;
@@ -451,7 +452,7 @@ function Topbar({
       <div className="topbar-actions">
         <button type="button" className="search-trigger" onClick={onSearch}>
           <Search size={16} aria-hidden="true" />
-          <span>{SEARCH_ROLES.includes(role) ? 'Search patients…' : 'Jump to…'}</span>
+          <span>{hasPermission(user, 'patients.read') ? 'Search patients…' : 'Jump to…'}</span>
           <kbd>⌘K</kbd>
         </button>
         <NotificationBell />
@@ -484,7 +485,7 @@ function Sidebar({
   const queryClient = useQueryClient();
   const { logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
-  const nav = NAV_BY_ROLE[user.role] ?? [];
+  const nav = navForUser(user);
   const signOut = async () => {
     setSigningOut(true);
     await logout();
@@ -495,7 +496,7 @@ function Sidebar({
     <aside className={cx('sidebar', open && 'is-open')} aria-label="Primary navigation">
       <div className="sidebar-top">
         <div className="sidebar-brand-row">
-          <Link href={homeForRole(user.role)} className="sidebar-brand" aria-label="AarogyaOS home">
+          <Link href={homeForUser(user)} className="sidebar-brand" aria-label="AarogyaOS home">
             <BrandLockup light />
           </Link>
           <button type="button" className="btn btn-icon sidebar-close" onClick={onClose} aria-label="Close navigation">
@@ -509,8 +510,8 @@ function Sidebar({
             <small>{user.clinic.city} · {user.role === 'admin' ? 'Platform workspace' : 'OPD workspace'}</small>
           </span>
         </div>
-        <div className="sidebar-section-label">{ROLE_SHORT[user.role]} workspace</div>
-        <nav className="nav-list" aria-label={`${ROLE_LABEL[user.role]} navigation`}>
+        <div className="sidebar-section-label">{ROLE_SHORT[user.role] ?? user.roleName} workspace</div>
+        <nav className="nav-list" aria-label={`${roleLabel(user.role, user.roleName)} navigation`}>
           {nav.map((item: NavItem) => {
             const active = isNavActive(item, pathname);
             return (
@@ -534,13 +535,13 @@ function Sidebar({
       <div className="sidebar-foot">
         <div className="sidebar-role-line">
           <span className="sidebar-role-dot" aria-hidden="true" />
-          {ROLE_LABEL[user.role]}
+          {roleLabel(user.role, user.roleName)}
         </div>
         <div className="sidebar-user">
           <Avatar name={user.fullName} size="md" />
           <div className="sidebar-user-copy">
             <strong>{shortName(user.fullName)}</strong>
-            <small>{user.title ?? ROLE_SHORT[user.role]}</small>
+            <small>{user.title ?? (ROLE_SHORT[user.role] ?? user.roleName)}</small>
           </div>
           <button
             type="button"
@@ -607,7 +608,7 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
     });
   }, []);
 
-  const allowed = canAccessPath(user.role, pathname);
+  const allowed = canAccessPath(user, pathname);
 
   return (
     <div className="app-shell">
@@ -622,22 +623,22 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
       )}
       <div className="main">
         <Topbar
-          role={user.role}
+          user={user}
           pathname={pathname}
           onMenu={() => setMobileOpen(true)}
           onSearch={() => setPaletteOpen(true)}
           theme={theme}
           onTheme={toggleTheme}
         />
-        <main className="content">{allowed ? children : <ForbiddenPanel role={user.role} />}</main>
+        <main className="content">{allowed ? children : <ForbiddenPanel user={user} />}</main>
       </div>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} role={user.role} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} user={user} />
     </div>
   );
 }
 
-function ForbiddenPanel({ role }: { role: Role }) {
-  const home = homeForRole(role);
+function ForbiddenPanel({ user }: { user: User }) {
+  const home = homeForUser(user);
   return (
     <div className="forbidden-card card">
       <span className="forbidden-icon">
@@ -646,11 +647,11 @@ function ForbiddenPanel({ role }: { role: Role }) {
       <div className="eyebrow">Restricted area</div>
       <h1>This desk isn’t part of your workspace.</h1>
       <p>
-        Your role as <strong>{ROLE_LABEL[role]}</strong> keeps patient and clinical data in the lanes
+        Your role as <strong>{roleLabel(user.role, user.roleName)}</strong> keeps patient and clinical data in the lanes
         where they belong. Head back to the screen built for you.
       </p>
       <Link href={home} className="btn btn-primary">
-        Back to {ROLE_SHORT[role]}
+        Back to {ROLE_SHORT[user.role] ?? user.roleName}
       </Link>
     </div>
   );

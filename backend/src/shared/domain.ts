@@ -8,6 +8,7 @@ import {
 } from '../database/db';
 import { AppError } from './errors';
 import type { AuthContext, PublicUser, Role } from './types';
+import { hasPermission, type Permission } from './permissions';
 
 export interface AuditActor {
   clinicId: string;
@@ -77,6 +78,56 @@ export function notifyRole(
     );
   }
   return users.length;
+}
+
+/**
+ * Deliver an in-app handoff to every active account whose role carries the
+ * capability. This replaces hard-coded department role names so custom roles
+ * (for example a phlebotomist with labs.manage) get the same notifications.
+ */
+export function notifyPermission(
+  db: Db,
+  clinicId: string,
+  permission: Permission,
+  notification: NotificationInput,
+  options: { excludeUserId?: string } = {},
+): number {
+  const users = db
+    .prepare(
+      `SELECT u.id, r.permissions AS role_permissions
+       FROM users u JOIN roles r ON r.clinic_id = u.clinic_id AND r.key = u.role
+       WHERE u.clinic_id = ? AND u.is_active = 1`,
+    )
+    .all(clinicId) as Array<{ id: string; role_permissions: string | null }>;
+  const stmt = db.prepare(
+    `INSERT INTO notifications (id, clinic_id, user_id, title, body, kind, link, is_read, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+  );
+  const at = nowIso();
+  let delivered = 0;
+  for (const user of users) {
+    if (user.id === options.excludeUserId) continue;
+    let permissions: string[] = [];
+    try {
+      const parsed = JSON.parse(user.role_permissions ?? '[]');
+      if (Array.isArray(parsed)) permissions = parsed.filter((value) => typeof value === 'string');
+    } catch {
+      permissions = [];
+    }
+    if (!hasPermission({ permissions }, permission)) continue;
+    stmt.run(
+      randomUUID(),
+      clinicId,
+      user.id,
+      notification.title,
+      notification.body,
+      notification.kind,
+      notification.link ?? null,
+      at,
+    );
+    delivered += 1;
+  }
+  return delivered;
 }
 
 export function notifyUser(
@@ -401,7 +452,7 @@ export function getPatientDetail(db: Db, patientId: string, user: PublicUser): a
     .prepare('SELECT * FROM patients WHERE id = ? AND clinic_id = ?')
     .get(patientId, user.clinicId) as any;
   if (!row) throw new AppError(404, 'PATIENT_NOT_FOUND', 'Patient not found.');
-  const clinicalAccess = user.role === 'doctor' || user.role === 'nurse';
+  const clinicalAccess = hasPermission(user, 'patients.clinical.read');
   const today = todayInClinic();
   const base = mapPatientBase(row, today);
   const patient: any = { ...base, clinicalAccess };
@@ -446,7 +497,7 @@ export function getPatientDetail(db: Db, patientId: string, user: PublicUser): a
   const result: any = { patient, appointments };
   if (clinicalAccess) {
     result.visits = visitRows
-      .filter((v) => (user.role === 'doctor' ? true : v.status === 'finalized'))
+      .filter((v) => (hasPermission(user, 'visits.write') ? true : v.status === 'finalized'))
       .map((v) => summarizeVisit(getVisitFull(db, v.id, { includePrevious: false })))
       .filter(Boolean);
     result.labs = listLabOrders(db, { clinicId: user.clinicId, patientId });
@@ -568,6 +619,11 @@ export function listLabOrders(db: Db, filters: LabOrderFilters, asOf: string = t
     sampleCollectedAt: r.sample_collected_at ?? null,
     processingAt: r.processing_at ?? null,
     completedAt: r.completed_at ?? null,
+    waitingMinutes:
+      r.status === 'completed' ? null : Math.max(0, Math.floor((Date.now() - Date.parse(r.ordered_at)) / 60000)),
+    turnaroundMinutes: r.completed_at
+      ? Math.max(0, Math.floor((Date.parse(r.completed_at) - Date.parse(r.ordered_at)) / 60000))
+      : null,
     visitId: r.visit_id,
     patient: {
       id: r.patient_id,

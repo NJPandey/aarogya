@@ -46,9 +46,9 @@
               <a class="button button-ghost" href="#run">Run the full app</a>
             </div>
             <ul class="hero-stats" aria-label="At a glance">
-              <li><strong>6</strong><span>role lanes</span></li>
+              <li><strong>8</strong><span>built-in role lanes</span></li>
               <li><strong>1</strong><span>patient timeline</span></li>
-              <li><strong>9</strong><span>Playwright journeys</span></li>
+              <li><strong>13</strong><span>Playwright journeys</span></li>
             </ul>
           </div>
 
@@ -81,11 +81,13 @@
       <section class="section" id="tour">
         <div class="wrap">
           <header class="section-head">
-            <p class="eyebrow">One workspace, six lanes</p>
+            <p class="eyebrow">One workspace, clear lanes</p>
             <h2>Walk the OPD floor.</h2>
             <p>
               Choose a role to see how the same patient story moves through the
-              clinic — with the right privacy boundary at every desk.
+              clinic — with the right privacy boundary at every desk. This
+              legacy screenshot tour shows six lanes; the live 1.3 app adds the
+              Doctor Assistant, custom roles and the Patient portal.
             </p>
           </header>
 
@@ -215,7 +217,7 @@
               <li>Autosaved draft that survives a refresh, with clear review blockers</li>
               <li>Atomic finalize; finalized records are read-only</li>
             </ul>
-            <a class="text-link" href="https://github.com/NJPandey/aarogya/blob/main/docs/08-ROLE-AUDIT.md">Read the live role audit <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="https://github.com/NJPandey/aarogya/blob/main/docs/11-RBAC-AND-ROLE-GUIDE.md">Read the role &amp; access guide <span aria-hidden="true">↗</span></a>
           </div>
           <figure class="framed-shot">
             <img src="assets/consultation.webp" alt="Consultation workspace showing history, vitals, diagnosis, investigations, medicines and lifestyle plan sections." width="1000" height="2103" loading="lazy" />
@@ -249,10 +251,10 @@
           <div class="trust-copy">
             <p class="eyebrow">Private by design</p>
             <h2>Every role gets its own keys.</h2>
-            <p class="body-large">Reception sees demographics and appointments — never clinical notes. Admin sees plan, team and audit — never diagnoses or prescriptions. The API enforces it.</p>
+            <p class="body-large">Reception sees demographics and appointments — never clinical notes. Admin has full, audited access; capability levels and the delegation ceiling keep every other lane scoped. The API enforces it.</p>
           </div>
           <ul class="trust-cards">
-            <li><strong>Server-enforced RBAC</strong><span>Global auth + role guards; ownership checks in services.</span></li>
+            <li><strong>Server-enforced RBAC</strong><span>Global auth + permission guards; levels, custom roles, ownership checks in services.</span></li>
             <li><strong>Auditable actions</strong><span>Finalize, dispense, result release, staff changes — without clinical narrative.</span></li>
             <li><strong>Revocable sessions</strong><span>HttpOnly, hashed server-side sessions; deactivation ends access.</span></li>
             <li><strong>Local-first data</strong><span>One SQLite file, WAL, transactional handoffs, WAL-safe backup.</span></li>
@@ -295,9 +297,9 @@
 
       <section class="section">
         <div class="wrap proof-strip" aria-label="Verification summary">
-          <div><strong>42</strong><span>backend unit · integration · OpenAPI tests</span></div>
-          <div><strong>28</strong><span>frontend logic · RTL UI tests</span></div>
-          <div><strong>9</strong><span>Playwright journeys</span></div>
+          <div><strong>56</strong><span>backend unit · integration · OpenAPI tests</span></div>
+          <div><strong>29</strong><span>frontend logic · RTL UI tests</span></div>
+          <div><strong>13</strong><span>Playwright journeys</span></div>
           <div><strong>10/10</strong><span>CI jobs · Docker · Pages</span></div>
         </div>
       </section>

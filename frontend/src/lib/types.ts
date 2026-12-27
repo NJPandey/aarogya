@@ -1,4 +1,5 @@
-export type Role = 'admin' | 'doctor' | 'receptionist' | 'nurse' | 'pharmacist' | 'lab';
+/** Role key — built-in or a custom role key returned by /access/roles. */
+export type Role = string;
 
 interface ClinicInfo {
   id: string;
@@ -21,6 +22,13 @@ export interface User {
   fullName: string;
   email: string;
   role: Role;
+  roleId: string;
+  roleName: string;
+  level: number;
+  permissions: string[];
+  homePath: string;
+  managerId: string | null;
+  patientId: string | null;
   title: string | null;
   specialization: string | null;
   registrationNo: string | null;
@@ -40,6 +48,31 @@ export interface AuthConfig {
   clinicName: string;
   tagline: string;
   demoRoles: DemoRole[];
+}
+
+export interface RoleDefinition {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  level: number;
+  permissions: string[];
+  homePath: string;
+  isSystem: boolean;
+  isActive: boolean;
+  userCount: number;
+  assignable: boolean;
+  editable: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PermissionDefinition {
+  key: string;
+  label: string;
+  group: string;
+  allowed: boolean;
+  delegable: boolean;
 }
 
 export type Severity = 'mild' | 'moderate' | 'severe';
@@ -173,6 +206,8 @@ export interface LabOrder {
   sampleCollectedAt: string | null;
   processingAt: string | null;
   completedAt: string | null;
+  waitingMinutes: number | null;
+  turnaroundMinutes: number | null;
   visitId: string;
   patient: {
     id: string;
@@ -523,6 +558,8 @@ export interface AdminUser {
   fullName: string;
   email: string;
   role: Role;
+  roleName: string;
+  roleLevel: number;
   title: string | null;
   specialization: string | null;
   registrationNo: string | null;
@@ -530,6 +567,11 @@ export interface AdminUser {
   isActive: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  managerId: string | null;
+  managerName: string | null;
+  patientId: string | null;
+  patientName: string | null;
+  manageable?: boolean;
 }
 
 export interface AuditRow {
@@ -556,6 +598,7 @@ export interface AdminOverview {
     total: number;
     active: number;
     doctors: number;
+    assistants: number;
     receptionists: number;
     nurses: number;
     pharmacists: number;
@@ -573,4 +616,53 @@ export interface AdminOverview {
   appointmentsSeries: Array<{ date: string; count: number; completed: number }>;
   planUsage: { seatsUsed: number; seatsTotal: number; utilizationPct: number; renewalDate: string };
   recentAudit: AuditRow[];
+}
+
+export interface IntakeVitalsRecord {
+  id: string;
+  appointmentId: string;
+  patientId: string;
+  patientName: string | null;
+  appointmentDate: string | null;
+  slotTime: string | null;
+  tokenNo: number | null;
+  recordedById: string | null;
+  recordedByName: string | null;
+  recordedAt: string;
+  updatedAt: string;
+  weightKg: number | null;
+  heightCm: number | null;
+  bmi: number | null;
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
+  pulse: number | null;
+  temperatureC: number | null;
+  spo2: number | null;
+  bloodSugarMgDl: number | null;
+  notes: string;
+}
+
+export interface PaymentReceipt {
+  id: string;
+  receiptNo: string;
+  patientId: string;
+  patientName: string;
+  patientCode: string;
+  visitId: string | null;
+  amountInr: number;
+  category: 'consultation' | 'lab' | 'pharmacy' | 'daycare' | 'procedure' | 'other';
+  method: 'cash' | 'upi' | 'card' | 'bank' | 'other';
+  notes: string;
+  issuedById: string | null;
+  issuedByName: string | null;
+  issuedAt: string;
+}
+
+export interface PatientPortalOverview {
+  patient: PatientBase & { allergies: Allergy[]; conditions: Condition[] };
+  clinic: { name: string; city: string; phone: string; email: string; address: string };
+  prescriptions: VisitFull[];
+  labReports: LabOrder[];
+  receipts: PaymentReceipt[];
+  generatedAt: string;
 }

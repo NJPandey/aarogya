@@ -5,6 +5,9 @@ import AppLayout from '@/app/(app)/layout';
 import AdminAuditPage from '@/app/(app)/admin/audit/page';
 import AdminOverviewPage from '@/app/(app)/admin/page';
 import AdminTeamPage from '@/app/(app)/admin/team/page';
+import TeamAccessPage from '@/app/(app)/team/page';
+import BillingPage from '@/app/(app)/billing/page';
+import PatientPortalPage from '@/app/(app)/patient/page';
 import { ConsultClient } from '@/app/(app)/doctor/consult/[appointmentId]/consult-client';
 import DoctorTodayPage from '@/app/(app)/doctor/page';
 import LabPage from '@/app/(app)/lab/page';
@@ -74,6 +77,9 @@ export function DemoRoutes() {
         <Route path="/prescriptions/:visitId" element={<PrescriptionRoute />} />
         <Route path="/admin" element={<AdminOverviewPage />} />
         <Route path="/admin/team" element={<AdminTeamPage />} />
+        <Route path="/team" element={<TeamAccessPage />} />
+        <Route path="/billing" element={<BillingPage />} />
+        <Route path="/patient" element={<PatientPortalPage />} />
         <Route path="/admin/audit" element={<AdminAuditPage />} />
         <Route path="*" element={<UnknownPage />} />
       </Route>

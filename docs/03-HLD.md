@@ -1,7 +1,7 @@
 # AarogyaOS — High-Level Design (HLD)
 
 **Version:** 1.1 (NestJS + Next.js delivery)  
-**Companions:** [PRD](01-PRD.md) · [User stories](02-USER-STORIES.md) · [LLD](04-LLD.md) · [Test strategy](05-TEST-STRATEGY.md) · [Design system](06-DESIGN-SYSTEM.md) · [Delivery & CI/CD](07-DELIVERY-AND-OPERATIONS.md) · [Role audit](08-ROLE-AUDIT.md)
+**Companions:** [PRD](01-PRD.md) · [User stories](02-USER-STORIES.md) · [LLD](04-LLD.md) · [Test strategy](05-TEST-STRATEGY.md) · [Design system](06-DESIGN-SYSTEM.md) · [Delivery & CI/CD](07-DELIVERY-AND-OPERATIONS.md) · [Role & access guide](11-RBAC-AND-ROLE-GUIDE.md) · [Role audit](08-ROLE-AUDIT.md)
 
 ---
 
@@ -46,10 +46,11 @@ flowchart LR
     end
 
     subgraph ApiTier["backend — NestJS :8787"]
-        GUARDS["Global guards<br/>AuthGuard · RolesGuard"]
-        CTRL["Controllers<br/>/api/auth · /api/patients · /api/appointments<br/>/api/doctor · /api/visits · /api/lab · /api/pharmacy<br/>/api/nurse · /api/admin · /api/notifications"]
-        SVC["Feature services<br/>Auth · Patients · Appointments · Doctor · Visits<br/>Lab · Pharmacy · Care · Admin · Notifications"]
-        DOMAIN["Shared core<br/>projections · validation · audit · notifications<br/>visit-payload · errors"]
+        GUARDS["Global guards<br/>AuthGuard · PermissionsGuard"]
+        ROLES["Role catalogue<br/>roles table · levels · permissions\ndelegation ceiling · patient link"]
+        CTRL["Controllers<br/>/api/auth · /api/access · /api/patients · /api/appointments<br/>/api/doctor · /api/visits · /api/intake · /api/lab · /api/pharmacy<br/>/api/nurse · /api/billing · /api/portal · /api/admin · /api/notifications"]
+        SVC["Feature services<br/>Auth · Access · Patients · Appointments · Doctor · Visits<br/>Intake · Lab · Pharmacy · Care · Billing · Portal · Admin · Notifications"]
+        DOMAIN["Shared core<br/>permission catalogue · projections · validation · audit · notifications<br/>visit-payload · errors"]
         FILTER["AllExceptionsFilter<br/>uniform JSON errors"]
     end
 
@@ -69,7 +70,7 @@ flowchart LR
 1. Browser calls same-origin `/api/*` with the HttpOnly `aarogya_session` cookie.
 2. Next.js rewrite forwards to `http://127.0.0.1:8787/api/*` (build-time `API_ORIGIN`, default local API).
 3. NestJS global `AuthGuard` loads the hashed session, checks expiry and `users.is_active`, and attaches `req.auth` for non-`@Public` routes.
-4. Global `RolesGuard` enforces the `@Roles(...)` metadata (or `@Roles(...ALL_ROLES)` for any-authenticated routes).
+4. Global `PermissionsGuard` enforces `@RequirePermissions('capability')` (or `@RequirePermissions(...)` per controller method). `*` is admin-only; any-authenticated routes declare no capability metadata. The user object carries permissions loaded fresh from the clinic `roles` row on every session lookup.
 5. Controllers delegate to feature services, which validate input with explicit tokens and call shared domain helpers.
 6. Writes that touch more than one table use `withTransaction()` (`BEGIN IMMEDIATE` → work → `COMMIT`; rollback on error).
 7. `AllExceptionsFilter` converts `AppError` and Nest exceptions to `{error:{code,message,details?}}`.
@@ -96,17 +97,21 @@ In production, place Caddy/Nginx in front of `:3000` for HTTPS and set `COOKIE_S
 | `CoreModule` | — | — | global DB + config tokens |
 | `MetaModule` | `MetaController` | — | public `/api/health` |
 | `AuthModule` | `AuthController` | `AuthService` | login, demo login, config, me, logout; scrypt, sessions, login throttle |
-| `PatientsModule` | `PatientsController`, `SearchController` | `PatientsService` | patient registration, duplicate guard, role-projected list/detail/360°, global search |
+| `AccessModule` | `AccessController` | `AccessService` | capability catalogue, custom roles, hierarchy-scoped team list, delegated account creation/role change |
+| `PatientsModule` | `PatientsController`, `SearchController` | `PatientsService` | patient registration, duplicate guard, permission-projected list/detail/360°, global search |
 | `AppointmentsModule` | `ReceptionController`, `AppointmentsController` | `AppointmentsService` | reception board, booking slots/tokens, check-in/cancel, start-consult (idempotent draft creation) |
 | `DoctorModule` | `DoctorController` | `DoctorService` | doctor Today overview: queue, stats, results ready, follow-ups, recently seen |
 | `VisitsModule` | `VisitsController` | `VisitsService` | read visit, draft save, atomic finalize with handoff fan-out |
-| `LabModule` | `LabController` | `LabService` | lab worklist, guarded transitions, result release notification |
+| `IntakeModule` | `IntakeController` | `IntakeService` | reception pre-consult vitals + BMI, upsert, doctor notification |
+| `LabModule` | `LabController` | `LabService` | lab worklist with waiting/turnaround minutes, guarded transitions, result release notification |
 | `PharmacyModule` | `PharmacyController` | `PharmacyService` | prescription queue, transactional dispense, inventory, restock |
+| `BillingModule` | `BillingController` | `BillingService` | numbered payment receipts, patient filter, totals, audit |
 | `CareModule` | `CareController` | `CareService` | day-care floor, vitals/observations, status transitions, lock |
-| `AdminModule` | `AdminController` | `AdminService` | aggregates, team management, audit viewer (no clinical data) |
+| `PortalModule` | `PortalController` | `PortalService` | session-bound patient's own final prescriptions, completed labs, receipts |
+| `AdminModule` | `AdminController` | `AdminService` | admin overview + audit; legacy `/admin/users` aliases delegate to AccessService |
 | `NotificationsModule` | `NotificationsController` | `NotificationsService` | own notifications, read/read-all |
 
-Cross-cutting code lives in `backend/src/shared/`: `types.ts`, `auth.ts` (password/session primitives), `guards.ts` (AuthGuard, RolesGuard, filter, decorators), `validation.ts`, `errors.ts`, `domain.ts` (mappers/projections/audit/notifications), `visit-payload.ts` (draft validation + child-table persistence). Database schema/seed live in `backend/src/database/`.
+Cross-cutting code lives in `backend/src/shared/`: `types.ts`, `auth.ts` (password/session primitives), `permissions.ts` (27 capabilities + system role blueprints + delegation helpers), `roles.ts` (backfill), `guards.ts` (AuthGuard, PermissionsGuard, filter), `validation.ts`, `errors.ts`, `domain.ts` (mappers/projections/audit/permission-notifications), `visit-payload.ts` (draft validation + child-table persistence). Database schema/seed live in `backend/src/database/`.
 
 ### Frontend map (App Router)
 
@@ -126,7 +131,10 @@ frontend/src/app/
   (app)/pharmacy/page.tsx    Rx queue + dispense drawer
   (app)/pharmacy/inventory/page.tsx
   (app)/lab/page.tsx         lab worklist + result modal
-  (app)/admin/{page,team/page,audit/page}.tsx
+  (app)/team/page.tsx        team, role builder, custom-role catalogue
+  (app)/billing/page.tsx     receipt ledger + new-receipt modal
+  (app)/patient/page.tsx     patient portal (own records only)
+  (app)/admin/{page,team/page,audit/page}.tsx   /admin/team redirects to /team
   not-found.tsx
 ```
 
@@ -147,7 +155,7 @@ sequenceDiagram
     UI->>UI: Client blockers + PrescriptionSheet preview
     D->>UI: Confirm
     UI->>API: POST /api/visits/:id/finalize (full DraftPayload)
-    API->>API: AuthGuard → RolesGuard → ownership → parseDraftPayload(finalize)
+    API->>API: AuthGuard → PermissionsGuard → ownership → parseDraftPayload(finalize)
     API->>DB: BEGIN IMMEDIATE
     API->>DB: UPDATE visit fields; DELETE/INSERT diagnoses, meds, labs, plan
     API->>DB: visit finalized; appointment completed
@@ -208,8 +216,8 @@ Seed data is deterministic and synthetic (16 patients, 20 visits, 10 appointment
 |---|---|
 | Passwords | Node `scrypt` (random salt, 64-byte derived key), timing-safe compare; hashes never serialized; min 8 chars for new accounts |
 | Sessions | 256-bit random token in HttpOnly, SameSite=Lax cookie (`Secure` when `COOKIE_SECURE=true`), SHA-256 hash stored server-side, 7-day expiry; logout deletes; deactivation deletes sessions and lookup joins `is_active=1` |
-| Authorization | Global Nest guards: `AuthGuard` for session (skips `@Public()`), `RolesGuard` for `@Roles(...)`; service-level ownership checks on doctor edits; admin excluded from all clinical APIs |
-| Projection safety | Reception patient payload omits allergies/conditions/visits/labs; lab & pharmacy have dedicated queues; admin overview only aggregates counts + staff/audit, no patient names or clinical text |
+| Authorization | Global Nest guards: `AuthGuard` for session (skips `@Public()`), `PermissionsGuard` for `@RequirePermissions(capability)`; 27 capabilities across eight built-in roles + custom roles; `*` only for admin; levels enforce strict delegation; service ownership checks (doctor edits only own draft, portal uses session `patient_id`, team scope self+lower) |
+| Projection safety | Reception patient payload omits allergies/conditions/visits/labs; doctor/lab/nurse get clinical scope by permission; patient portal filters to own final records via session link; admin is explicitly wildcard after 1.3; admin overview still aggregate-only. Notifications go to capability holders (`notifyPermission`), not fixed role names |
 | Input validation | field-level `Validator` collectors (types, ranges, enum, dates, phone, slots, duplicate detection), limits on arrays/notes; consistent error envelope |
 | SQL injection | all SQL via prepared statements / bound params; no dynamic untrusted SQL |
 | CSRF/XSS | SameSite=Lax cookies; JSON-only writes; no CORS wildcard; React escaping; Helmet security headers; `X-Frame-Options: DENY` |
@@ -222,39 +230,36 @@ Demo-mode safeguards: `DEMO_MODE=false` hides tiles and rejects `/auth/demo`; `S
 
 ### RBAC matrix (enforced by API guards + client route guard for UX)
 
-| Capability | Admin | Doctor | Reception | Nurse | Pharmacist | Lab |
-|---|---:|---:|---:|---:|---:|---:|
-| Admin overview/team/audit | ✅ | — | — | — | — | — |
-| Patient search/demographics | — | ✅ | ✅ | ✅ | — | — |
-| Full patient 360 / clinical history | — | ✅ | — | ✅ | — | — |
-| Register patient | — | ✅ | ✅ | — | — | — |
-| Book/check-in/cancel | — | — | ✅ | — | — | — |
-| Start consult / edit draft / finalize | — | ✅ own | — | — | — | — |
-| Read finalized prescription | — | ✅ | — | ✅ | ✅ | — |
-| Lab worklist/results | — | — | — | — | — | ✅ |
-| Pharmacy queue/dispense/inventory | — | — | — | — | ✅ | — |
-| Day-care floor/observations | — | — | — | ✅ | — | — |
-| Notifications | own | own | own | own | own | own |
+**1.3 change:** the old six-role map is gone. Roles are rows in `roles`
+(permission list + level + home path). The full 27-capability × eight-role
+matrix, custom-role rules and per-role runbooks are in
+[11-RBAC-AND-ROLE-GUIDE.md](11-RBAC-AND-ROLE-GUIDE.md). Summary:
 
-Client `canAccessPath` mirrors this map to show a calm forbidden panel; the API remains authoritative.
+| Capability group | Built-in holders (plus admin `*` / custom equivalent) |
+|---|---|
+| Admin overview | Admin only |
+| Audit read | Admin, Doctor |
+| Team read/manage + role builder | Admin, Doctor, Assistant |
+| Doctor OPD dashboard | Doctor |
+| Patients read | Doctor, Assistant, Receptionist, Nurse, Lab |
+| Patients create | Doctor, Assistant, Receptionist |
+| Clinical notes/allergies/prescriptions | Doctor, Assistant, Nurse, Lab |
+| Appointments read | Doctor, Assistant, Receptionist, Nurse |
+| Appointments manage (book/check-in/cancel) | Doctor, Assistant, Receptionist |
+| Start a consultation (`appointments.consult`) | Doctor (plus admin wildcard) |
+| Intake vitals read/record | Doctor, Assistant, Receptionist, Nurse |
+| Visits read | Doctor, Assistant, Nurse, Pharmacist (finalized only except doctor draft) |
+| Visits write / finalize | Doctor (own draft) |
+| Lab worklist / result release | Doctor, Lab |
+| Pharmacy / inventory | Doctor, Pharmacist |
+| Day-care floor | Doctor, Nurse; read for Assistant |
+| Billing receipts | Doctor, Assistant, Receptionist |
+| Patient portal | Patient, via session-linked `patient_id` only |
 
-## 7. Frontend architecture
+`canAccessPath(user, pathname)` + `navForUser(user)` in `frontend/src/lib/access.ts`
+check the user’s permission array (never a hard-coded role); a direct URL also
+shows the calm Forbidden panel. The API is always authoritative.
 
-- **Routing & rendering.** App Router with a root layout (fonts, metadata, PWA manifest, theme bootstrap) and an `(app)` client layout that gates auth and wraps `AppShell`. Dynamic pages (`consult/[appointmentId]`, `patients/[id]`, `prescriptions/[visitId]`) use server components to await params/searchParams and pass serializable props to client workflows. Static route shells are prerendered at build; protected data loads client-side after the session check, so no clinical data is embedded in build output.
-- **Server state.** TanStack Query keys mirror endpoints (`['doctor','overview']`, `['patient',id]`, `['lab','orders']`, `['pharmacy','rx']`, `['nurse','daycare',date]`, `['admin','overview']`, `['notifications']`, `['search',q]`). Mutations invalidate affected keys (and `notifications`). Polling: notifications 30s, doctor overview 30s, reception/nurse/pharmacy 30s, lab 25s; admin 45–60s. A 401 API response broadcasts `aarogya:unauthorized` → AuthProvider clears user → route to `/login`.
-- **Auth.** `AuthProvider` loads `/auth/me` once, exposes login/demoLogin/logout; logout clears query cache and redirects. Demo tiles render only when `/auth/config.demoMode` is true.
-- **AppShell.** 256px pine sidebar (nav by role, clinic chip, user card, sign out), sticky blurred topbar with breadcrumbs, `⌘K`/`Ctrl+K` command palette (role actions + debounced patient search for allowed roles), notification popover (unread badge, click-to-navigate + read, mark all), theme toggle (`localStorage.aarogya-theme`, applied pre-hydration by an inline bootstrap script).
-- **Design system.** CSS custom properties for light/dark + category tones; Newsreader display + Manrope UI; `globals.css` defines tokens, components, responsive breakpoints, print styles and reduced-motion handling. No component kit is required, so the clinical visual language stays coherent and bundle size stays small.
-- **Mobile.** Not a React Native app. The responsive layouts (sidebar → off-canvas drawer, stacked queue/cards, bottom-sheet modals, horizontal segmented scrollers) plus web app manifest + icons make it installable as a PWA on phones/tablets. Shared API contracts and role-scoped endpoints allow a future Expo client to be added without backend changes.
-- **Accessibility.** semantic headings, labels on all inputs, dialog `aria-modal` + Escape + focus return, toggles (`role=switch`), tabs (`role=tab`), live regions for toasts, visible `:focus-visible`, ≥40px touch targets, `prefers-reduced-motion`; clinical flags use text + colour.
-- **Resilience.** error boundary at route level via Next, page-level `ErrorState` with retry, loading skeletons, friendly empty states, global toast for mutation results; autosave status + retry in consult; duplicate-patient and slot-conflict flows.
-- **Print.** `/prescriptions/[visitId]` uses shared `PrescriptionSheet`; `@media print` hides app chrome and produces A4 paper output with clinic/doctor header, allergies, vitals, diagnoses, medicines, investigations, lifestyle, follow-up and signature.
-
-## 8. Deployment, CI/CD and operations
-
-- **This repo:** npm workspaces `backend/` + `frontend/` (release **1.2.0**). `npm run ci` = lint → typecheck → tests → build. Tests: **49** backend (32 integration + 7 domain unit + 4 config + 3 architecture checks + 3 OpenAPI contract), **28** frontend (12 logic + 16 React Testing Library component/UI), **9** Playwright browser tests across all six roles, plus **11** static GitHub Pages demo E2E checks. V8 coverage thresholds: 70% statements, 60% branches, 70% functions, 70% lines. Full matrix in [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md).
-- **Docker:** multi-stage build with three targets; runtime image runs the compiled Nest API and Next server with `node:24-slim`, SQLite volume at `/app/data`, health check on `/api/health` via port 3000; `pages-artifact` contains the Vite-built **interactive Pages demo** (`frontend/dist-pages`, built by `npm run build:pages`).
-- **GitHub Actions** (`.github/workflows/ci-cd.yml`, modelled on Spendwise CI/CD): 10 jobs — lint, typecheck, dependency/security checks, backend unit/integration tests with coverage, frontend logic + RTL component tests with coverage, full build + Pages bundle, Playwright E2E (9 Next/Nest journeys + 11 static Pages checks), then on `main`: GHCR image push with container smoke, **GitHub Pages deploy** (`deploy-pages@v5`) of the Docker-built Vite app, and a live Pages smoke curl. The **Pages demo is fully interactive** but uses browser-local sql.js + localStorage (reusing the Next pages and Nest services); it is not the multi-user server. The runnable clinic image goes to `ghcr.io/<owner>/<repo>`. See [09-PAGES-DEMO.md](09-PAGES-DEMO.md). Swagger/OpenAPI 3.1 is served at `/api/docs` and `/api/openapi.json`. An optional deploy workflow triggers a configurable host hook for the full-stack app; the release workflow packages tagged builds and tags must match the aligned package version.
 - **Local demo:** `npm run build && npm start` → web `http://127.0.0.1:3000`; login page demo tiles or seeded email/password (`Aarogya@2026`). 
 - **Data ops:** `npm run db:reset` (removes and reseeds demo DB via `VACUUM`-safe reset) and `npm run backup` (SQLite `VACUUM INTO backups/aarogya-<timestamp>.db`). Document daily cron/backup retention and off-host copy for production.
 - **Observability:** `/api/health`; Nest startup route table logs; request bodies/passwords are never logged; `audit_logs` is the clinic-side activity ledger; external telemetry is intentionally absent.
@@ -272,4 +277,4 @@ Client `canAccessPath` mirrors this map to show a calm forbidden panel; the API 
 | ADR-7 | Next.js responsive PWA for mobile | separate React Native app now | one codebase for v1 clinics; API-first enables Expo later; honest about scope |
 | ADR-8 | Plain CSS token system | MUI/Ant/Tailwind kit | bespoke calm visual language, full theme control, minimal bundle |
 | ADR-9 | Demo mode is an explicit server flag + env bootstrap admin | permanent demo credentials | safe path to paid clinic deployments |
-| ADR-10 | Admin has no clinical access | admin super-user | founder runs business, not private diagnoses; privacy by design |
+| ADR-10 | Permission-driven roles with numeric levels, delegation ceiling and custom roles; admin is the only `*` wildcard | fixed six-role ACL (old 1.2) | founders need full operational access, doctors must delegate to assistants/lower roles, and clinics need extensible roles without a code deploy |

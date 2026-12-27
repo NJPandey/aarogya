@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { addDays, nowIso, openDb, todayInClinic } from '../database/db';
 import { defaultDbPath } from '../database/paths';
 import { hashPassword } from '../shared/auth';
+import { ensureSystemRoles } from '../shared/roles';
 
 const dbPath = defaultDbPath();
 const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
@@ -35,6 +36,7 @@ try {
     ).run(clinicId, clinicName, city, '', '', email, addDays(todayInClinic(), 30), at);
     clinic = { id: clinicId };
   }
+  ensureSystemRoles(db, clinic.id);
   db.prepare(
     `INSERT INTO users (id, clinic_id, full_name, email, password_hash, role, title, is_active, created_at)
      VALUES (?, ?, ?, ?, ?, 'admin', 'Founder & Platform Admin', 1, ?)`,

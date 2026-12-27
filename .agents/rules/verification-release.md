@@ -12,14 +12,15 @@ description: "Keep versioning, CI, deliverables and test-count documentation ali
   workflow refuses mismatches.
 - CI `.github/workflows/ci-cd.yml` has exactly **10 jobs**: lint, typecheck,
   security/secret scan, backend coverage tests, frontend coverage tests,
-  build+Pages Docker bundle, Playwright (9 Next/Nest + 11 static Pages),
+  build+Pages Docker bundle, Playwright (13 Next/Nest + 15 static Pages),
   GHCR image+smoke, deploy-pages, post-deploy smoke.
 - Coverage thresholds (both packages): 70% statements, 60% branches, 70%
   functions, 70% lines. `npm run ci` runs coverage-gated tests.
 - After any test/coverage change, update `README.md`, `docs/03-HLD.md`,
   `docs/05-TEST-STRATEGY.md`, `docs/07-DELIVERY-AND-OPERATIONS.md` and
-  `docs/09-PAGES-DEMO.md` if counts/architecture moved. Current: **49** backend
-  tests, **28** frontend tests, **9** server E2E, **11** Pages E2E.
+  `docs/09-PAGES-DEMO.md` and `docs/11-RBAC-AND-ROLE-GUIDE.md` if counts/
+  architecture moved. Current: **56** backend tests, **29** frontend tests,
+  **13** server E2E, **15** Pages E2E.
 - Do not commit: `docs/03-HLD 2.md`, `docs/05-TEST-STRATEGY 2.md`,
   `frontend/dist-pages/`, the generated snapshot `.db`, coverage, .next,
   node_modules, real data or `.env` files. The generated files are gitignored;

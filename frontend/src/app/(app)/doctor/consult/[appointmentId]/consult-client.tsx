@@ -61,6 +61,7 @@ import type {
   DraftMedicine,
   DraftPayload,
   DraftPlanItem,
+  IntakeVitalsRecord,
   LabOrderInVisit,
   VisitFull,
   Vitals,
@@ -404,6 +405,14 @@ export function ConsultClient({ appointmentId }: { appointmentId: string }) {
     refetchOnWindowFocus: false,
     retry: false,
   });
+
+  const intakeQuery = useQuery({
+    queryKey: ['intake', 'appointment', appointmentId],
+    queryFn: () => api<{ record: IntakeVitalsRecord | null }>(`/intake/appointment/${appointmentId}`),
+    enabled: Boolean(appointmentId),
+    retry: false,
+  });
+  const intake = intakeQuery.data?.record ?? null;
 
   const [visit, setVisit] = useState<VisitFull | null>(null);
   const [form, setForm] = useState<DraftForm>(emptyForm);
@@ -819,6 +828,21 @@ export function ConsultClient({ appointmentId }: { appointmentId: string }) {
     }
   };
 
+  const intakeItems = intake
+    ? [
+        intake.bpSystolic !== null && intake.bpDiastolic !== null
+          ? `BP ${intake.bpSystolic}/${intake.bpDiastolic} mmHg`
+          : null,
+        intake.pulse !== null ? `Pulse ${intake.pulse}/min` : null,
+        intake.temperatureC !== null ? `Temp ${intake.temperatureC} °C` : null,
+        intake.spo2 !== null ? `SpO₂ ${intake.spo2}%` : null,
+        intake.weightKg !== null ? `Weight ${intake.weightKg} kg` : null,
+        intake.heightCm !== null ? `Height ${intake.heightCm} cm` : null,
+        intake.bmi !== null ? `BMI ${intake.bmi}` : null,
+        intake.bloodSugarMgDl !== null ? `Sugar ${intake.bloodSugarMgDl} mg/dL` : null,
+      ].filter(Boolean) as string[]
+    : [];
+
   const planGroups: Array<{ category: PlanCategory; label: string; icon: typeof Sparkles; hint: string }> = [
     { category: 'advice', label: 'Advice', icon: Sparkles, hint: 'What should the patient remember?' },
     { category: 'exercise', label: 'Exercise', icon: Dumbbell, hint: 'Movement that fits their day.' },
@@ -1000,6 +1024,33 @@ export function ConsultClient({ appointmentId }: { appointmentId: string }) {
                 </div>
               </div>
             </div>
+
+            {intake && (
+              <div
+                aria-label="Reception intake vitals"
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 16,
+                  padding: '14px 16px',
+                  marginTop: 16,
+                  background: 'var(--surface-muted, rgba(127, 127, 127, 0.06))',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <HeartPulse size={15} />
+                  <strong style={{ fontSize: 13 }}>Reception intake</strong>
+                  <span className="card-sub">
+                    {intake.recordedByName ?? 'Front desk'} · {isoToTime(intake.recordedAt)}
+                  </span>
+                </div>
+                {intakeItems.length > 0 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                    {intakeItems.map((item) => <Badge key={item} tone="sky">{item}</Badge>)}
+                  </div>
+                )}
+                {intake.notes && <p className="card-sub" style={{ marginTop: 9 }}>{intake.notes}</p>}
+              </div>
+            )}
 
             <div className="vitals-head">
               <div>

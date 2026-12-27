@@ -8,7 +8,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -21,11 +21,11 @@ import { LabService } from './lab.service';
 @ApiTags('Lab')
 @ApiProtected()
 @Controller('lab')
-@Roles('lab')
 export class LabController {
   constructor(@Inject(LabService) private readonly lab: LabService) {}
 
   @Get('orders')
+  @RequirePermissions('labs.read')
   @ApiOperation({
     summary: 'Lab worklist',
     description: 'Ordered → sample_collected → processing → completed rows, with patient and doctor context.',
@@ -42,6 +42,7 @@ export class LabController {
   }
 
   @Patch('orders/:id')
+  @RequirePermissions('labs.manage')
   @ApiOperation({
     summary: 'Advance or complete a lab order',
     description:

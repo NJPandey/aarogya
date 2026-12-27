@@ -43,6 +43,13 @@ import { useToast } from '@/components/toast';
 
 type LabFilter = 'all' | 'to_collect' | 'in_lab' | 'completed';
 
+function formatWaitMinutes(minutes: number | null): string {
+  if (minutes === null) return '—';
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`;
+}
+
 function matchesFilter(status: LabStatus, filter: LabFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'to_collect') return status === 'ordered';
@@ -390,6 +397,16 @@ export default function LabPage() {
                           <span><Stethoscope size={13} /> {order.doctorName}</span>
                           <span><Clock size={13} /> Token {String(order.appointment.tokenNo).padStart(2, '0')} · {formatTime(order.appointment.slotTime)}</span>
                           <span>Ordered {formatRelative(order.orderedAt)}</span>
+                          {order.status === 'completed' && order.turnaroundMinutes !== null && (
+                            <span aria-label="Report turnaround time">
+                              Turnaround {formatWaitMinutes(order.turnaroundMinutes)}
+                            </span>
+                          )}
+                          {order.status !== 'completed' && order.waitingMinutes !== null && (
+                            <span aria-label="Report waiting time">
+                              Waiting {formatWaitMinutes(order.waitingMinutes)}
+                            </span>
+                          )}
                         </div>
                         {order.clinicalNote && (
                           <p className="lab-order-note"><FileText size={13} /> {order.clinicalNote}</p>

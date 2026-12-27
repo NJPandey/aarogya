@@ -39,16 +39,37 @@ CREATE TABLE IF NOT EXISTS users (
   full_name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','doctor','receptionist','nurse','pharmacist','lab')),
+  role TEXT NOT NULL,
   title TEXT,
   specialization TEXT,
   registration_no TEXT,
   phone TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
-  last_login_at TEXT
+  last_login_at TEXT,
+  manager_id TEXT REFERENCES users(id),
+  patient_id TEXT,
+  created_by TEXT REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_users_clinic_role ON users(clinic_id, role, is_active);
+
+CREATE TABLE IF NOT EXISTS roles (
+  id TEXT PRIMARY KEY,
+  clinic_id TEXT NOT NULL REFERENCES clinics(id),
+  key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 100),
+  permissions TEXT NOT NULL DEFAULT '[]',
+  home_path TEXT NOT NULL DEFAULT '/patients',
+  is_system INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (clinic_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_roles_clinic_level ON roles(clinic_id, level);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -301,7 +322,113 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_clinic_date ON audit_logs(clinic_id, created_at);
+
+CREATE TABLE IF NOT EXISTS intake_vitals (
+  id TEXT PRIMARY KEY,
+  clinic_id TEXT NOT NULL REFERENCES clinics(id),
+  appointment_id TEXT NOT NULL UNIQUE REFERENCES appointments(id),
+  patient_id TEXT NOT NULL REFERENCES patients(id),
+  recorded_by TEXT REFERENCES users(id),
+  recorded_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  weight_kg REAL,
+  height_cm REAL,
+  bp_systolic INTEGER,
+  bp_diastolic INTEGER,
+  pulse INTEGER,
+  temperature_c REAL,
+  spo2 INTEGER,
+  blood_sugar_mg_dl REAL,
+  notes TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_intake_clinic_date ON intake_vitals(clinic_id, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_intake_patient ON intake_vitals(patient_id);
+
+CREATE TABLE IF NOT EXISTS payment_receipts (
+  id TEXT PRIMARY KEY,
+  clinic_id TEXT NOT NULL REFERENCES clinics(id),
+  patient_id TEXT NOT NULL REFERENCES patients(id),
+  visit_id TEXT REFERENCES visits(id),
+  receipt_no TEXT NOT NULL,
+  amount_inr INTEGER NOT NULL CHECK (amount_inr > 0),
+  category TEXT NOT NULL CHECK (category IN ('consultation','lab','pharmacy','daycare','procedure','other')),
+  method TEXT NOT NULL CHECK (method IN ('cash','upi','card','bank','other')),
+  notes TEXT NOT NULL DEFAULT '',
+  issued_by TEXT REFERENCES users(id),
+  issued_at TEXT NOT NULL,
+  UNIQUE (clinic_id, receipt_no)
+);
+CREATE INDEX IF NOT EXISTS idx_receipts_clinic_date ON payment_receipts(clinic_id, issued_at);
+CREATE INDEX IF NOT EXISTS idx_receipts_patient ON payment_receipts(patient_id);
 `;
+
+function migrateRoleSchema(db: Db): void {
+  const columns = (db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).map(
+    (column) => column.name,
+  );
+  const hasPatientId = columns.includes('patient_id');
+  const usersSql =
+    (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as
+      | { sql?: string }
+      | undefined)?.sql ?? '';
+  const hasLegacyRoleCheck = /CHECK\s*\(\s*role\s+IN/i.test(usersSql);
+  if (!hasPatientId || hasLegacyRoleCheck) {
+    // SQLite cannot alter a CHECK constraint in place; rebuild the users table
+    // while preserving every row so upgrades keep their data.
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN');
+    try {
+      db.exec(`CREATE TABLE users__role_migration (
+        id TEXT PRIMARY KEY,
+        clinic_id TEXT NOT NULL REFERENCES clinics(id),
+        full_name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL,
+        title TEXT,
+        specialization TEXT,
+        registration_no TEXT,
+        phone TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        last_login_at TEXT,
+        manager_id TEXT REFERENCES users(id),
+        patient_id TEXT,
+        created_by TEXT REFERENCES users(id)
+      )`);
+      db.exec(`INSERT INTO users__role_migration
+        (id, clinic_id, full_name, email, password_hash, role, title, specialization,
+         registration_no, phone, is_active, created_at, last_login_at, manager_id, patient_id, created_by)
+        SELECT id, clinic_id, full_name, email, password_hash, role, title, specialization,
+               registration_no, phone, is_active, created_at, last_login_at,
+               ${columns.includes('manager_id') ? 'manager_id' : 'NULL'},
+               ${columns.includes('patient_id') ? 'patient_id' : 'NULL'},
+               ${columns.includes('created_by') ? 'created_by' : 'NULL'}
+        FROM users`);
+      db.exec('DROP TABLE users');
+      db.exec('ALTER TABLE users__role_migration RENAME TO users');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_users_clinic_role ON users(clinic_id, role, is_active)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_users_manager ON users(manager_id)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_users_patient ON users(patient_id)');
+      db.exec('COMMIT');
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Preserve the original migration failure.
+      }
+      throw error;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_manager ON users(manager_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_patient ON users(patient_id)');
+  db.prepare(
+    `INSERT INTO schema_meta(key, value) VALUES ('schema_version', '2')
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run();
+}
 
 export function openDb(filename: string): Db {
   if (filename !== ':memory:') {
@@ -313,10 +440,7 @@ export function openDb(filename: string): Db {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA_SQL);
-  db.prepare('INSERT OR IGNORE INTO schema_meta(key, value) VALUES (?, ?)').run(
-    'schema_version',
-    '1',
-  );
+  migrateRoleSchema(db);
   return db;
 }
 

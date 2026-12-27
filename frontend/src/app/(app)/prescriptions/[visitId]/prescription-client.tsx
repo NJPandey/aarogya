@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Printer, TriangleAlert } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { hasPermission } from '@/lib/access';
 import { formatDate } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { VisitFull } from '@/lib/types';
@@ -21,10 +22,18 @@ export function PrescriptionClient({ visitId }: { visitId: string }) {
   const visit = query.data?.visit;
   useDocumentTitle(visit ? `Prescription · ${visit.patient.fullName}` : 'Prescription');
 
-  const backHref =
-    user?.role === 'pharmacist' ? '/pharmacy' : user?.role === 'nurse' ? '/nurse' : visit ? `/patients/${visit.patient.id}` : '/doctor';
-  const backLabel =
-    user?.role === 'pharmacist' ? 'Prescriptions' : user?.role === 'nurse' ? 'Care floor' : 'Patient profile';
+  const backHref = !hasPermission(user, 'patients.read')
+    ? user?.homePath ?? '/'
+    : visit
+      ? `/patients/${visit.patient.id}`
+      : user?.homePath ?? '/';
+  const backLabel = !hasPermission(user, 'patients.read')
+    ? user?.homePath === '/pharmacy'
+      ? 'Prescriptions'
+      : user?.homePath === '/nurse'
+        ? 'Care floor'
+        : 'Back to workspace'
+    : 'Patient profile';
 
   if (query.isError) {
     return (
@@ -68,7 +77,7 @@ export function PrescriptionClient({ visitId }: { visitId: string }) {
           </h1>
         </div>
         <div className="rx-page-actions">
-          {user?.role === 'doctor' && (
+          {hasPermission(user, 'visits.write') && (
             <Link href={`/patients/${visit.patient.id}`} className="btn btn-secondary">
               Patient timeline <ArrowRight size={15} />
             </Link>
@@ -85,14 +94,14 @@ export function PrescriptionClient({ visitId }: { visitId: string }) {
             tone="warning"
             title="This is a draft — not a final prescription"
             action={
-              user?.role === 'doctor' ? (
+              hasPermission(user, 'visits.write') ? (
                 <Link href={`/doctor/consult/${visit.appointment.id}`} className="btn btn-secondary btn-sm">
                   Continue editing
                 </Link>
               ) : undefined
             }
           >
-            {user?.role === 'doctor'
+            {hasPermission(user, 'visits.write')
               ? 'Patients, pharmacy and the lab only see this record after you finalize the visit.'
               : 'Finalized records only are shared with your role.'}
           </Banner>

@@ -1,5 +1,9 @@
 # AarogyaOS — Usability & visual review
 
+> **Historical record — 1.1/1.2 six-role UI.** Screens in the 1.3.0 RBAC
+> release add `Team & roles`, `/billing`, `/patient`, intake vitals and lab
+> waiting badges. Current role guide: [11-RBAC-AND-ROLE-GUIDE.md](11-RBAC-AND-ROLE-GUIDE.md).
+
 **Method.** The production build was opened in Chrome by a human-style operator
 (not only asserting test IDs). Screens were inspected at **1440×1000**, in
 **dark theme**, and at **390×844** mobile. Every role home, the full consultation

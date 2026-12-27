@@ -19,7 +19,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -30,16 +30,20 @@ import {
   AdminCreateUserRequest,
   AdminUpdateUserAccessRequest,
 } from '../../shared/openapi.models';
+import { AccessService } from '../access/access.service';
 import { AdminService } from './admin.service';
 
 @ApiTags('Admin')
 @ApiProtected()
 @Controller('admin')
-@Roles('admin')
 export class AdminController {
-  constructor(@Inject(AdminService) private readonly admin: AdminService) {}
+  constructor(
+    @Inject(AdminService) private readonly admin: AdminService,
+    @Inject(AccessService) private readonly access: AccessService,
+  ) {}
 
   @Get('overview')
+  @RequirePermissions('admin.overview')
   @ApiOperation({
     summary: 'Founder overview: plan, seats, appointment rhythm and safe aggregates',
     description: 'Never returns patient names, clinical notes, diagnoses or prescriptions.',
@@ -50,13 +54,15 @@ export class AdminController {
   }
 
   @Get('users')
+  @RequirePermissions('staff.read')
   @ApiOperation({ summary: 'Team directory (role, activity, last sign-in — no clinical data)' })
   @ApiOkResponse({ description: 'Clinic staff accounts and access state.' })
   users(@Req() req: Request) {
-    return this.admin.users(req.auth!);
+    return this.access.users(req.auth!);
   }
 
   @Post('users')
+  @RequirePermissions('staff.manage')
   @ApiOperation({
     summary: 'Create a staff account',
     description: 'Allowed roles: doctor, receptionist, nurse, pharmacist, lab. Admin role cannot be created here.',
@@ -66,10 +72,11 @@ export class AdminController {
   @ApiValidationError()
   @ApiConflictError('EMAIL_TAKEN — an account with this email already exists.')
   createUser(@Req() req: Request, @Body() body: AdminCreateUserRequest) {
-    return this.admin.createUser(req.auth!, body);
+    return this.access.createUser(req.auth!, body);
   }
 
   @Patch('users/:id')
+  @RequirePermissions('staff.manage')
   @ApiOperation({
     summary: 'Pause or restore staff access',
     description: 'Pausing ends active sessions immediately. Self-deactivation is refused.',
@@ -81,10 +88,11 @@ export class AdminController {
   @ApiNotFoundError()
   @ApiConflictError('SELF_ACTION_NOT_ALLOWED — the founder cannot deactivate themselves.')
   updateUser(@Req() req: Request, @Param('id') id: string, @Body() body: AdminUpdateUserAccessRequest) {
-    return this.admin.updateUser(req.auth!, id, body);
+    return this.access.updateUser(req.auth!, id, body);
   }
 
   @Get('audit')
+  @RequirePermissions('admin.audit.read')
   @ApiOperation({ summary: 'Plain-language audit trail for sensitive clinic activity' })
   @ApiQuery({ name: 'limit', required: false, example: '200', description: '1–200; default 50.' })
   @ApiOkResponse({ description: 'Newest-first audit rows with safe metadata only.' })

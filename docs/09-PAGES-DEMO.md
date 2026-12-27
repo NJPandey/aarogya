@@ -13,12 +13,14 @@ app, with their infrastructure dependencies swapped for browser-safe code:
 - **sql.js** (SQLite compiled to WebAssembly) holds a clinic database seeded
   from the real `seedDemo()` output. `scripts/export-demo-db.ts` generates that
   snapshot during the Pages build so “today’s OPD” is fresh on every deploy.
-- A browser-local API router maps the same 32 API paths / 35 operations to the same service
-  methods. Validation, role checks, transactional handoffs, notifications and
-  audit logging run exactly as in the server.
+- A browser-local API router maps the same **41 API paths / 48 operations** to the
+  same service methods, including `AccessService`, `IntakeService`,
+  `BillingService` and `PortalService`. Validation, permission (`permit()`)
+  checks, transactional handoffs, capability-based notifications and audit
+  logging run exactly as in the server.
 - The initial clinic is written to `localStorage` on first load. Every local API
   request saves the latest SQLite bytes back to
-  `aarogya-pages-demo-db-v1`; the signed-in user id is stored in
+  `aarogya-pages-demo-db-v2`; the signed-in user id is stored in
   `aarogya-pages-demo-session-v1`.
 - The fixed **Local demo · saved in this browser · synthetic data** bar offers
   **Reset demo**, which clears both keys and reloads the seeded clinic.
@@ -26,18 +28,21 @@ app, with their infrastructure dependencies swapped for browser-safe code:
 ## Try it
 
 1. Open https://njpandey.github.io/aarogya/
-2. Choose any demo role, or sign in with a seeded account, e.g.
-   `ananya@aarogya.health` / `Aarogya@2026`.
+2. Choose any of the **eight** demo role tiles (admin, doctor, assistant,
+   receptionist, nurse, pharmacist, lab technician, patient) or sign in with a
+   seeded account, e.g. `ananya@aarogya.health` / `Aarogya@2026`.
 3. Start a consultation, finalize a visit, collect a lab sample, dispense a
-   prescription, record day-care observations, register a patient or add a
-   staff member through Admin → Team & access.
+   prescription, record reception intake vitals, issue a billing receipt,
+   build a custom role and delegate an account via **Team & roles**, or sign in
+   as the patient to see Sunita’s own prescriptions, labs and receipts.
 4. Reload the page or close/reopen the tab: the changes are still there (same
    browser profile). **Reset demo** restores the seed snapshot.
 
-The Admin → Team & access screen also creates new staff accounts with a
-password. Those accounts can then use the email/password login. AarogyaOS is a
-staff workspace with no public self-sign-up; the demo intentionally mirrors
-that invitation/admin model.
+The **Team & roles** screen creates staff accounts and custom roles at
+permission levels below the signed-in manager. Those accounts can then use
+email/password login (including a custom role such as the E2E Sample Collector
+which lands on `/lab`). AarogyaOS has no public self-sign-up; the demo mirrors
+that admin-delegated onboarding model.
 
 ## What is different from production
 
@@ -61,16 +66,18 @@ Multiple tabs share the same browser session and database.
 ```bash
 npm run build:pages       # seeds snapshot + Vite build → frontend/dist-pages
 npm run preview:pages     # local static preview (Vite)
-npm run test:e2e:pages    # 11 Playwright tests against the static bundle
-npm run test:e2e          # 9 Playwright tests against Next + Nest (Docker shape)
+npm run test:e2e:pages    # 15 Playwright tests against the static bundle
+npm run test:e2e          # 13 Playwright tests against Next + Nest (Docker shape)
 ```
 
 The static config (`playwright.demo.config.ts`) uses
 `scripts/static-demo-server.mjs` on port 4174. Because localStorage is
 per-browser-context, the serial Pages journey shares one context across its
-9 cross-role tests while clearing only the session id between tests. Two
+13 capability journeys while clearing only the session id between tests. Two
 additional tests cover email/password login, draft persistence across reload,
 reset-to-seed, invalid-password handling and session persistence after reload.
+The capability journeys include admin full access, assistant role building,
+custom-role login, reception vitals, billing receipts and the patient portal.
 
 CI's E2E job runs both suites. The Docker build's `pages-artifact` target runs
 `npm run build:pages` inside the same reproducible container and uploads
@@ -81,9 +88,9 @@ CI's E2E job runs both suites. The Docker build's `pages-artifact` target runs
 | File | Purpose |
 |---|---|
 | `frontend/src/demo/main.tsx` | Vite entry: HashRouter, providers, demo bar |
-| `frontend/src/demo/routes.tsx` | Renders the real Next pages + dynamic-route wrappers |
+| `frontend/src/demo/routes.tsx` | Renders the real Next pages + dynamic-route wrappers, including `/team`, `/billing` and `/patient` |
 | `frontend/src/demo/next-navigation.ts`, `next-link.tsx` | Router API shims for `next/navigation` / `next/link` |
-| `frontend/src/demo/local-api.ts` | Browser-local API router, sql.js boot, session, persistence |
+| `frontend/src/demo/local-api.ts` | Browser-local API router, sql.js boot, session, persistence, `permit()` capability guards, new modules |
 | `frontend/src/lib/demo/db.ts` | sql.js adapter implementing backend `Db` + date helpers |
 | `frontend/src/lib/demo/auth-shim.ts` | Browser auth helpers and demo password verification |
 | `frontend/src/lib/demo/nest-shim.ts` | No-op ` Injectable`/`Inject` for direct service construction |

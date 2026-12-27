@@ -10,6 +10,10 @@ import initSqlJs from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 
 import { AdminService } from '../../../backend/src/modules/admin/admin.service';
+import { AccessService } from '../../../backend/src/modules/access/access.service';
+import { BillingService } from '../../../backend/src/modules/billing/billing.service';
+import { IntakeService } from '../../../backend/src/modules/intake/intake.service';
+import { PortalService } from '../../../backend/src/modules/portal/portal.service';
 import { AppointmentsService } from '../../../backend/src/modules/appointments/appointments.service';
 import { CareService } from '../../../backend/src/modules/care/care.service';
 import { DoctorService } from '../../../backend/src/modules/doctor/doctor.service';
@@ -21,6 +25,7 @@ import { VisitsService } from '../../../backend/src/modules/visits/visits.servic
 import { AppError } from '../../../backend/src/shared/errors';
 import { writeAudit } from '../../../backend/src/shared/domain';
 import { ALL_ROLES, type AuthContext, type Role } from '../../../backend/src/shared/types';
+import { hasPermission, type Permission } from '../../../backend/src/shared/permissions';
 import { Validator, requireBody } from '../../../backend/src/shared/validation';
 
 import { nowIso, wrapSqlJsDatabase, type Db } from '@/lib/demo/db';
@@ -36,7 +41,7 @@ import {
   type ApiOptions,
 } from '@/lib/local-api-bridge';
 
-const DB_KEY = 'aarogya-pages-demo-db-v1';
+const DB_KEY = 'aarogya-pages-demo-db-v2';
 const SESSION_KEY = 'aarogya-pages-demo-session-v1';
 
 const DEMO_ROLES: Array<{
@@ -46,15 +51,14 @@ const DEMO_ROLES: Array<{
   icon: string;
 }> = [
   { role: 'doctor', label: 'Doctor', description: 'Today’s OPD, consultations & patient stories', icon: 'stethoscope' },
-  { role: 'receptionist', label: 'Reception', description: 'Register, book slots & keep the queue moving', icon: 'concierge-bell' },
-  { role: 'nurse', label: 'Day-care nurse', description: 'Care floor, vitals & observations', icon: 'heart-pulse' },
+  { role: 'assistant', label: 'Doctor Assistant', description: 'Delegate roles, manage the team & coordinate care', icon: 'clipboard-list' },
+  { role: 'receptionist', label: 'Reception', description: 'Register, book slots & record initial vitals', icon: 'concierge-bell' },
+  { role: 'nurse', label: 'Nurse', description: 'Care floor, vitals & observations', icon: 'heart-pulse' },
   { role: 'pharmacist', label: 'Pharmacist', description: 'Dispense prescriptions & watch stock', icon: 'pill' },
-  { role: 'lab', label: 'Lab reporter', description: 'Collect samples, enter & release results', icon: 'flask-conical' },
-  { role: 'admin', label: 'Platform admin', description: 'Founder console — team, plan & audit', icon: 'shield-check' },
+  { role: 'lab', label: 'Lab Technician', description: 'Patient details, tests & report waiting times', icon: 'flask-conical' },
+  { role: 'admin', label: 'Platform admin', description: 'Full access — team, roles, billing & audit', icon: 'shield-check' },
+  { role: 'patient', label: 'Patient', description: 'Own prescriptions, lab reports & payment receipts', icon: 'heart-pulse' },
 ];
-
-const PATIENT_ROLES: Role[] = ['doctor', 'receptionist', 'nurse'];
-const ALL_ROLE_LIST: Role[] = ['admin', 'doctor', 'receptionist', 'nurse', 'pharmacist', 'lab'];
 const LOCAL_AUTH: Pick<AuthContext, 'tokenHash' | 'expiresAt'> = {
   tokenHash: 'browser-local-demo',
   expiresAt: '2099-12-31T23:59:59.000Z',
@@ -64,6 +68,10 @@ interface DemoEngine {
   sqlDb: { export(): Uint8Array };
   db: any;
   admin: AdminService;
+  access: AccessService;
+  billing: BillingService;
+  intake: IntakeService;
+  portal: PortalService;
   appointments: AppointmentsService;
   care: CareService;
   doctor: DoctorService;
@@ -147,6 +155,10 @@ async function createEngine(): Promise<DemoEngine> {
     sqlDb,
     db,
     admin: new AdminService(db as never),
+    access: new AccessService(db as never),
+    billing: new BillingService(db as never),
+    intake: new IntakeService(db as never),
+    portal: new PortalService(db as never, new BillingService(db as never)),
     appointments: new AppointmentsService(db as never),
     care: new CareService(db as never),
     doctor: new DoctorService(db as never),
@@ -185,12 +197,12 @@ function requireAuth(auth: AuthContext | null): AuthContext {
   return auth;
 }
 
-function allow(auth: AuthContext | null, roles: readonly Role[]): AuthContext {
+function permit(auth: AuthContext | null, permission: Permission): AuthContext {
   const present = requireAuth(auth);
-  if (!roles.includes(present.user.role)) {
+  if (!hasPermission(present.user, permission)) {
     throw new AppError(403, 'FORBIDDEN', 'Your role does not have access to this area.', {
-      required: roles,
-      actual: present.user.role,
+      required: permission,
+      actualRole: present.user.role,
     });
   }
   return present;
@@ -295,129 +307,183 @@ function dispatch(c: RouteContext): unknown {
   if (method === 'GET' && path === '/auth/me') return { user: requireAuth(auth).user };
   if (method === 'POST' && path === '/auth/logout') return authLogout(c);
 
-  const role = (roles: readonly Role[]) => allow(auth, roles);
-
   if (method === 'GET' && path === '/patients') {
-    role(PATIENT_ROLES);
+    permit(auth, 'patients.read');
     return e.patients.list(requireAuth(auth), q.get('q') ?? undefined);
   }
   if (method === 'POST' && path === '/patients') {
-    role(['doctor', 'receptionist']);
+    permit(auth, 'patients.create');
     return e.patients.create(requireAuth(auth), body);
   }
   if (method === 'GET' && parts.length === 2 && parts[0] === 'patients') {
-    role(PATIENT_ROLES);
+    permit(auth, 'patients.read');
     return e.patients.get(requireAuth(auth), decodeURIComponent(parts[1]));
   }
   if (method === 'GET' && path === '/search') {
-    role(PATIENT_ROLES);
+    permit(auth, 'patients.read');
     return e.patients.search(requireAuth(auth), q.get('q') ?? undefined);
   }
 
   if (method === 'GET' && path === '/reception/overview') {
-    role(['receptionist']);
+    permit(auth, 'appointments.read');
     return e.appointments.receptionOverview(requireAuth(auth), q.get('date') ?? undefined);
   }
   if (method === 'POST' && path === '/appointments') {
-    role(['receptionist']);
+    permit(auth, 'appointments.manage');
     return e.appointments.book(requireAuth(auth), body);
   }
   if (method === 'POST' && parts.length === 3 && parts[0] === 'appointments' && parts[2] === 'check-in') {
-    role(['receptionist']);
+    permit(auth, 'appointments.manage');
     return e.appointments.checkIn(requireAuth(auth), decodeURIComponent(parts[1]));
   }
   if (method === 'POST' && parts.length === 3 && parts[0] === 'appointments' && parts[2] === 'cancel') {
-    role(['receptionist']);
+    permit(auth, 'appointments.manage');
     return e.appointments.cancel(requireAuth(auth), decodeURIComponent(parts[1]), body);
   }
   if (method === 'POST' && parts.length === 3 && parts[0] === 'appointments' && parts[2] === 'start-consult') {
-    role(['doctor']);
+    permit(auth, 'appointments.consult');
     return e.appointments.startConsult(requireAuth(auth), decodeURIComponent(parts[1]));
   }
   if (method === 'GET' && path === '/doctor/overview') {
-    role(['doctor']);
+    permit(auth, 'doctor.dashboard');
     return e.doctor.overview(requireAuth(auth));
   }
 
   if (method === 'GET' && parts.length === 2 && parts[0] === 'visits') {
-    role(['doctor', 'nurse', 'pharmacist']);
+    permit(auth, 'visits.read');
     return e.visits.get(requireAuth(auth), decodeURIComponent(parts[1]));
   }
   if (method === 'PUT' && parts.length === 2 && parts[0] === 'visits') {
-    role(['doctor']);
+    permit(auth, 'visits.write');
     return e.visits.saveDraft(requireAuth(auth), decodeURIComponent(parts[1]), body);
   }
   if (method === 'POST' && parts.length === 3 && parts[0] === 'visits' && parts[2] === 'finalize') {
-    role(['doctor']);
+    permit(auth, 'visits.write');
     return e.visits.finalize(requireAuth(auth), decodeURIComponent(parts[1]), body);
   }
 
   if (method === 'GET' && path === '/lab/orders') {
-    role(['lab']);
+    permit(auth, 'labs.read');
     return e.lab.list(requireAuth(auth), q.get('status') ?? undefined);
   }
   if (method === 'PATCH' && parts.length === 3 && parts[0] === 'lab' && parts[1] === 'orders') {
-    role(['lab']);
+    permit(auth, 'labs.manage');
     return e.lab.update(requireAuth(auth), decodeURIComponent(parts[2]), body);
   }
 
   if (method === 'GET' && path === '/pharmacy/prescriptions') {
-    role(['pharmacist']);
+    permit(auth, 'pharmacy.read');
     return e.pharmacy.prescriptions(requireAuth(auth));
   }
   if (method === 'POST' && parts.length === 4 && parts[0] === 'pharmacy' && parts[1] === 'prescriptions' && parts[3] === 'dispense') {
-    role(['pharmacist']);
+    permit(auth, 'pharmacy.dispense');
     return e.pharmacy.dispense(requireAuth(auth), decodeURIComponent(parts[2]), body);
   }
   if (method === 'GET' && path === '/pharmacy/inventory') {
-    role(['pharmacist']);
+    permit(auth, 'inventory.read');
     return e.pharmacy.inventory(requireAuth(auth), q.get('q') ?? undefined);
   }
   if (method === 'POST' && parts.length === 4 && parts[0] === 'pharmacy' && parts[1] === 'inventory' && parts[3] === 'restock') {
-    role(['pharmacist']);
+    permit(auth, 'inventory.manage');
     return e.pharmacy.restock(requireAuth(auth), decodeURIComponent(parts[2]), body);
   }
 
   if (method === 'GET' && path === '/nurse/daycare') {
-    role(['nurse']);
+    permit(auth, 'care.read');
     return e.care.list(requireAuth(auth), q.get('date') ?? undefined);
   }
   if (method === 'PATCH' && parts.length === 3 && parts[0] === 'nurse' && parts[1] === 'daycare') {
-    role(['nurse']);
+    permit(auth, 'care.manage');
     return e.care.update(requireAuth(auth), decodeURIComponent(parts[2]), body);
   }
 
+  if (method === 'GET' && path === '/intake') {
+    permit(auth, 'intake.read');
+    return e.intake.list(requireAuth(auth), q.get('date') ?? undefined);
+  }
+  if (method === 'GET' && parts.length === 3 && parts[0] === 'intake' && parts[1] === 'appointment') {
+    permit(auth, 'intake.read');
+    return e.intake.get(requireAuth(auth), decodeURIComponent(parts[2]));
+  }
+  if (method === 'PUT' && parts.length === 3 && parts[0] === 'intake' && parts[1] === 'appointment') {
+    permit(auth, 'intake.record');
+    return e.intake.record(requireAuth(auth), decodeURIComponent(parts[2]), body);
+  }
+
+  if (method === 'GET' && path === '/billing/receipts') {
+    permit(auth, 'billing.read');
+    return e.billing.list(requireAuth(auth), q.get('patientId') ?? undefined);
+  }
+  if (method === 'POST' && path === '/billing/receipts') {
+    permit(auth, 'billing.manage');
+    return e.billing.create(requireAuth(auth), body);
+  }
+  if (method === 'GET' && parts.length === 3 && parts[0] === 'billing' && parts[1] === 'receipts') {
+    permit(auth, 'billing.read');
+    return e.billing.get(requireAuth(auth), decodeURIComponent(parts[2]));
+  }
+
+  if (method === 'GET' && path === '/portal/overview') {
+    permit(auth, 'patient.portal');
+    return e.portal.overview(requireAuth(auth));
+  }
+
+  if (method === 'GET' && path === '/access/roles') {
+    permit(auth, 'staff.read');
+    return e.access.roles(requireAuth(auth));
+  }
+  if (method === 'POST' && path === '/access/roles') {
+    permit(auth, 'roles.manage');
+    return e.access.createRole(requireAuth(auth), body);
+  }
+  if (method === 'PATCH' && parts.length === 3 && parts[0] === 'access' && parts[1] === 'roles') {
+    permit(auth, 'roles.manage');
+    return e.access.updateRole(requireAuth(auth), decodeURIComponent(parts[2]), body);
+  }
+  if (method === 'GET' && path === '/access/users') {
+    permit(auth, 'staff.read');
+    return e.access.users(requireAuth(auth));
+  }
+  if (method === 'POST' && path === '/access/users') {
+    permit(auth, 'staff.manage');
+    return e.access.createUser(requireAuth(auth), body);
+  }
+  if (method === 'PATCH' && parts.length === 3 && parts[0] === 'access' && parts[1] === 'users') {
+    permit(auth, 'staff.manage');
+    return e.access.updateUser(requireAuth(auth), decodeURIComponent(parts[2]), body);
+  }
+
   if (method === 'GET' && path === '/admin/overview') {
-    role(['admin']);
+    permit(auth, 'admin.overview');
     return e.admin.overview(requireAuth(auth));
   }
   if (method === 'GET' && path === '/admin/users') {
-    role(['admin']);
-    return e.admin.users(requireAuth(auth));
+    permit(auth, 'staff.read');
+    return e.access.users(requireAuth(auth));
   }
   if (method === 'POST' && path === '/admin/users') {
-    role(['admin']);
-    return e.admin.createUser(requireAuth(auth), body);
+    permit(auth, 'staff.manage');
+    return e.access.createUser(requireAuth(auth), body);
   }
   if (method === 'PATCH' && parts.length === 3 && parts[0] === 'admin' && parts[1] === 'users') {
-    role(['admin']);
-    return e.admin.updateUser(requireAuth(auth), decodeURIComponent(parts[2]), body);
+    permit(auth, 'staff.manage');
+    return e.access.updateUser(requireAuth(auth), decodeURIComponent(parts[2]), body);
   }
   if (method === 'GET' && path === '/admin/audit') {
-    role(['admin']);
+    permit(auth, 'admin.audit.read');
     return e.admin.audit(requireAuth(auth), q.get('limit') ?? undefined);
   }
 
   if (method === 'GET' && path === '/notifications') {
-    role(ALL_ROLE_LIST);
+    requireAuth(auth);
     return e.notifications.list(requireAuth(auth), q.get('limit') ?? undefined);
   }
   if (method === 'PATCH' && parts.length === 3 && parts[0] === 'notifications' && parts[2] === 'read') {
-    role(ALL_ROLE_LIST);
+    requireAuth(auth);
     return e.notifications.markRead(requireAuth(auth), decodeURIComponent(parts[1]));
   }
   if (method === 'POST' && path === '/notifications/read-all') {
-    role(ALL_ROLE_LIST);
+    requireAuth(auth);
     return e.notifications.readAll(requireAuth(auth));
   }
 

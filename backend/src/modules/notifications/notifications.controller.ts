@@ -17,15 +17,12 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
-import { ALL_ROLES } from '../../shared/types';
 import { ApiNotFoundError, ApiProtected } from '../../shared/openapi.decorators';
 import { NotificationsService } from './notifications.service';
 
 @ApiTags('Notifications')
 @ApiProtected()
 @Controller('notifications')
-@Roles(...ALL_ROLES)
 export class NotificationsController {
   constructor(
     @Inject(NotificationsService) private readonly notifications: NotificationsService,

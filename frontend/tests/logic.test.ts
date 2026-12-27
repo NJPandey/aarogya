@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { SYSTEM_ROLES } from '../../backend/src/shared/permissions';
 import {
-  NAV_BY_ROLE,
+  NAV_SPECS,
   ROLE_HOME,
   canAccessPath,
+  hasPermission,
   homeForRole,
   isNavActive,
+  navForUser,
 } from '../src/lib/access';
 import {
   addDaysISO,
@@ -25,71 +28,124 @@ import {
   auditMetadataEntries,
   auditTone,
 } from '../src/lib/audit';
-import type { Role } from '../src/lib/types';
 
-describe('role routing and route guards', () => {
-  it('maps every role to its own home', () => {
+function principal(roleKey: string) {
+  const role = SYSTEM_ROLES.find((candidate) => candidate.key === roleKey);
+  if (!role) throw new Error(`Missing system role: ${roleKey}`);
+  return {
+    permissions: role.permissions,
+    patientId: roleKey === 'patient' ? 'pat-01' : null,
+  };
+}
+
+describe('permission-based routing and route guards', () => {
+  it('maps every built-in role to its own home and allows custom home paths', () => {
     expect(homeForRole('doctor')).toBe('/doctor');
+    expect(homeForRole('assistant')).toBe('/team');
     expect(homeForRole('receptionist')).toBe('/reception');
     expect(homeForRole('nurse')).toBe('/nurse');
     expect(homeForRole('pharmacist')).toBe('/pharmacy');
     expect(homeForRole('lab')).toBe('/lab');
     expect(homeForRole('admin')).toBe('/admin');
+    expect(homeForRole('patient')).toBe('/patient');
     expect(ROLE_HOME.admin).toBe('/admin');
+    expect(homeForRole('custom-cardiology')).toBe('/login');
   });
 
-  it('keeps admin out of every clinical route', () => {
-    expect(canAccessPath('admin', '/admin')).toBe(true);
-    expect(canAccessPath('admin', '/admin/team')).toBe(true);
-    expect(canAccessPath('admin', '/admin/audit')).toBe(true);
-    expect(canAccessPath('admin', '/patients')).toBe(false);
-    expect(canAccessPath('admin', '/patients/pat-01')).toBe(false);
-    expect(canAccessPath('admin', '/nurse')).toBe(false);
-    expect(canAccessPath('admin', '/prescriptions/v1')).toBe(false);
-    expect(canAccessPath('admin', '/lab')).toBe(false);
-    expect(canAccessPath('admin', '/doctor/consult/apt-today-1')).toBe(false);
+  it('gives admin wildcard access to every operational area but not a patient identity', () => {
+    const admin = principal('admin');
+    expect(canAccessPath(admin, '/admin')).toBe(true);
+    expect(canAccessPath(admin, '/admin/team')).toBe(true);
+    expect(canAccessPath(admin, '/admin/audit')).toBe(true);
+    expect(canAccessPath(admin, '/patients')).toBe(true);
+    expect(canAccessPath(admin, '/patients/pat-01')).toBe(true);
+    expect(canAccessPath(admin, '/nurse')).toBe(true);
+    expect(canAccessPath(admin, '/prescriptions/v1')).toBe(true);
+    expect(canAccessPath(admin, '/lab')).toBe(true);
+    expect(canAccessPath(admin, '/doctor/consult/apt-today-1')).toBe(true);
+    expect(canAccessPath(admin, '/patient')).toBe(false);
+    expect(hasPermission(admin, 'anything')).toBe(true);
   });
 
-  it('allows each staff role only into its lane', () => {
-    expect(canAccessPath('doctor', '/doctor')).toBe(true);
-    expect(canAccessPath('doctor', '/doctor/consult/apt-today-1')).toBe(true);
-    expect(canAccessPath('doctor', '/patients/pat-01')).toBe(true);
-    expect(canAccessPath('doctor', '/prescriptions/visit-1')).toBe(true);
-    expect(canAccessPath('doctor', '/admin')).toBe(false);
-    expect(canAccessPath('doctor', '/pharmacy')).toBe(false);
-
-    expect(canAccessPath('receptionist', '/reception')).toBe(true);
-    expect(canAccessPath('receptionist', '/patients')).toBe(true);
-    expect(canAccessPath('receptionist', '/patients/pat-01')).toBe(true);
-    expect(canAccessPath('receptionist', '/prescriptions/visit-1')).toBe(false);
-    expect(canAccessPath('receptionist', '/doctor')).toBe(false);
-    expect(canAccessPath('receptionist', '/nurse')).toBe(false);
-
-    expect(canAccessPath('nurse', '/nurse')).toBe(true);
-    expect(canAccessPath('nurse', '/patients/pat-01')).toBe(true);
-    expect(canAccessPath('nurse', '/prescriptions/visit-1')).toBe(true);
-    expect(canAccessPath('nurse', '/pharmacy')).toBe(false);
-
-    expect(canAccessPath('pharmacist', '/pharmacy')).toBe(true);
-    expect(canAccessPath('pharmacist', '/pharmacy/inventory')).toBe(true);
-    expect(canAccessPath('pharmacist', '/prescriptions/visit-1')).toBe(true);
-    expect(canAccessPath('pharmacist', '/patients')).toBe(false);
-    expect(canAccessPath('pharmacist', '/lab')).toBe(false);
-
-    expect(canAccessPath('lab', '/lab')).toBe(true);
-    expect(canAccessPath('lab', '/patients')).toBe(false);
-    expect(canAccessPath('lab', '/prescriptions/visit-1')).toBe(false);
+  it('gives the doctor every operational surface except the owner overview', () => {
+    const doctor = principal('doctor');
+    expect(canAccessPath(doctor, '/doctor')).toBe(true);
+    expect(canAccessPath(doctor, '/doctor/consult/apt-today-1')).toBe(true);
+    expect(canAccessPath(doctor, '/patients/pat-01')).toBe(true);
+    expect(canAccessPath(doctor, '/prescriptions/visit-1')).toBe(true);
+    expect(canAccessPath(doctor, '/pharmacy')).toBe(true);
+    expect(canAccessPath(doctor, '/lab')).toBe(true);
+    expect(canAccessPath(doctor, '/team')).toBe(true);
+    expect(canAccessPath(doctor, '/billing')).toBe(true);
+    expect(canAccessPath(doctor, '/admin')).toBe(false);
+    expect(canAccessPath(doctor, '/admin/audit')).toBe(true);
   });
 
-  it('marks every role navigation entry as accessible to that role', () => {
-    for (const [role, items] of Object.entries(NAV_BY_ROLE)) {
-      for (const item of items) {
-        expect(canAccessPath(role as Role, item.href), `${role} → ${item.href}`).toBe(true);
+  it('keeps the assistant, receptionist, nurse, pharmacist, lab and patient surfaces in their permission lanes', () => {
+    const assistant = principal('assistant');
+    expect(canAccessPath(assistant, '/team')).toBe(true);
+    expect(canAccessPath(assistant, '/reception')).toBe(true);
+    expect(canAccessPath(assistant, '/patients')).toBe(true);
+    expect(canAccessPath(assistant, '/prescriptions/visit-1')).toBe(true);
+    expect(canAccessPath(assistant, '/billing')).toBe(true);
+    expect(canAccessPath(assistant, '/lab')).toBe(true);
+    expect(canAccessPath(assistant, '/doctor')).toBe(false);
+    expect(canAccessPath(assistant, '/admin')).toBe(false);
+
+    const receptionist = principal('receptionist');
+    expect(canAccessPath(receptionist, '/reception')).toBe(true);
+    expect(canAccessPath(receptionist, '/patients')).toBe(true);
+    expect(canAccessPath(receptionist, '/patients/pat-01')).toBe(true);
+    expect(canAccessPath(receptionist, '/billing')).toBe(true);
+    expect(canAccessPath(receptionist, '/prescriptions/visit-1')).toBe(false);
+    expect(canAccessPath(receptionist, '/doctor')).toBe(false);
+    expect(canAccessPath(receptionist, '/nurse')).toBe(false);
+    expect(canAccessPath(receptionist, '/team')).toBe(false);
+
+    const nurse = principal('nurse');
+    expect(canAccessPath(nurse, '/nurse')).toBe(true);
+    expect(canAccessPath(nurse, '/patients/pat-01')).toBe(true);
+    expect(canAccessPath(nurse, '/prescriptions/visit-1')).toBe(true);
+    expect(canAccessPath(nurse, '/lab')).toBe(true);
+    expect(canAccessPath(nurse, '/pharmacy')).toBe(false);
+    expect(canAccessPath(nurse, '/team')).toBe(false);
+
+    const pharmacist = principal('pharmacist');
+    expect(canAccessPath(pharmacist, '/pharmacy')).toBe(true);
+    expect(canAccessPath(pharmacist, '/pharmacy/inventory')).toBe(true);
+    expect(canAccessPath(pharmacist, '/prescriptions/visit-1')).toBe(true);
+    expect(canAccessPath(pharmacist, '/patients')).toBe(false);
+    expect(canAccessPath(pharmacist, '/lab')).toBe(false);
+
+    const lab = principal('lab');
+    expect(canAccessPath(lab, '/lab')).toBe(true);
+    expect(canAccessPath(lab, '/patients')).toBe(true);
+    expect(canAccessPath(lab, '/patients/pat-01')).toBe(true);
+    expect(canAccessPath(lab, '/prescriptions/visit-1')).toBe(false);
+    expect(canAccessPath(lab, '/billing')).toBe(false);
+
+    const patient = principal('patient');
+    expect(canAccessPath(patient, '/patient')).toBe(true);
+    expect(canAccessPath(patient, '/patients')).toBe(false);
+    expect(canAccessPath(patient, '/billing')).toBe(false);
+    expect(canAccessPath(patient, '/patient', )).toBe(true);
+  });
+
+  it('derives navigation from capabilities, including a brand-new custom role', () => {
+    for (const role of SYSTEM_ROLES) {
+      const user = principal(role.key);
+      for (const item of navForUser(user)) {
+        expect(canAccessPath(user, item.href), `${role.key} → ${item.href}`).toBe(true);
       }
     }
-    expect(isNavActive({ href: '/doctor', label: 'Today', icon: 'stethoscope', exact: true }, '/doctor')).toBe(true);
-    expect(isNavActive({ href: '/doctor', label: 'Today', icon: 'stethoscope', exact: true }, '/doctor/consult/1')).toBe(false);
-    expect(isNavActive({ href: '/patients', label: 'Patients', icon: 'users' }, '/patients/1')).toBe(true);
+    const custom = { permissions: ['labs.read'], patientId: null };
+    expect(navForUser(custom).map((item) => item.href)).toEqual(['/lab']);
+    expect(canAccessPath(custom, '/lab')).toBe(true);
+    expect(canAccessPath(custom, '/doctor')).toBe(false);
+    expect(NAV_SPECS.every((item) => item.anyOf.length > 0)).toBe(true);
+    expect(isNavActive({ href: '/doctor', label: 'Today', icon: 'stethoscope', exact: true, anyOf: [] }, '/doctor')).toBe(true);
+    expect(isNavActive({ href: '/doctor', label: 'Today', icon: 'stethoscope', exact: true, anyOf: [] }, '/doctor/consult/1')).toBe(false);
+    expect(isNavActive({ href: '/patients', label: 'Patients', icon: 'users', anyOf: [] }, '/patients/1')).toBe(true);
   });
 });
 

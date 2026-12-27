@@ -19,7 +19,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -38,7 +38,7 @@ import { AppointmentsService } from './appointments.service';
 export class ReceptionController {
   constructor(@Inject(AppointmentsService) private readonly appointments: AppointmentsService) {}
 
-  @Roles('receptionist')
+  @RequirePermissions('appointments.read')
   @Get('overview')
   @ApiOperation({
     summary: 'Reception board for a clinic date',
@@ -58,7 +58,7 @@ export class ReceptionController {
 export class AppointmentsController {
   constructor(@Inject(AppointmentsService) private readonly appointments: AppointmentsService) {}
 
-  @Roles('receptionist')
+  @RequirePermissions('appointments.manage')
   @Post()
   @ApiOperation({
     summary: 'Book a 15-minute slot and allocate the next token',
@@ -73,7 +73,7 @@ export class AppointmentsController {
     return this.appointments.book(req.auth!, body);
   }
 
-  @Roles('receptionist')
+  @RequirePermissions('appointments.manage')
   @Post(':id/check-in')
   @HttpCode(200)
   @ApiOperation({ summary: 'Check a booked appointment into the doctor queue' })
@@ -85,7 +85,7 @@ export class AppointmentsController {
     return this.appointments.checkIn(req.auth!, id);
   }
 
-  @Roles('receptionist')
+  @RequirePermissions('appointments.manage')
   @Post(':id/cancel')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cancel a booked or checked-in appointment' })
@@ -98,7 +98,7 @@ export class AppointmentsController {
     return this.appointments.cancel(req.auth!, id, body);
   }
 
-  @Roles('doctor')
+  @RequirePermissions('appointments.consult')
   @Post(':id/start-consult')
   @HttpCode(200)
   @ApiOperation({

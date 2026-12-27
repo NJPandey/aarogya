@@ -9,6 +9,9 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const USER_COLUMNS = `
   u.id, u.clinic_id, u.full_name, u.email, u.role, u.title, u.specialization,
   u.registration_no, u.phone, u.password_hash, u.is_active, u.created_at, u.last_login_at,
+  u.manager_id, u.patient_id,
+  r.id AS role_id, r.name AS role_name, r.level AS role_level,
+  r.permissions AS role_permissions, r.home_path AS role_home_path,
   c.name AS clinic_name, c.city AS clinic_city, c.address AS clinic_address,
   c.phone AS clinic_phone, c.email AS clinic_email, c.timezone AS clinic_timezone,
   c.patient_prefix AS clinic_patient_prefix, c.plan_name AS clinic_plan_name,
@@ -16,7 +19,9 @@ const USER_COLUMNS = `
   c.plan_seats AS clinic_plan_seats
 `;
 
-const USER_JOIN = 'FROM users u JOIN clinics c ON c.id = u.clinic_id';
+const USER_JOIN = `FROM users u
+  JOIN clinics c ON c.id = u.clinic_id
+  LEFT JOIN roles r ON r.clinic_id = u.clinic_id AND r.key = u.role`;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -59,12 +64,26 @@ function clinicFromRow(row: any): ClinicInfo {
 }
 
 export function publicUserFromRow(row: any): PublicUser {
+  let permissions: string[] = [];
+  try {
+    const parsed = JSON.parse(row.role_permissions ?? '[]');
+    if (Array.isArray(parsed)) permissions = parsed.filter((item) => typeof item === 'string');
+  } catch {
+    permissions = [];
+  }
   return {
     id: row.id,
     clinicId: row.clinic_id,
     fullName: row.full_name,
     email: row.email,
     role: row.role,
+    roleId: row.role_id ?? '',
+    roleName: row.role_name ?? row.role,
+    level: Number(row.role_level ?? 0),
+    permissions,
+    homePath: row.role_home_path ?? '/patients',
+    managerId: row.manager_id ?? null,
+    patientId: row.patient_id ?? null,
     title: row.title ?? null,
     specialization: row.specialization ?? null,
     registrationNo: row.registration_no ?? null,
@@ -149,6 +168,7 @@ export function sessionFromToken(db: Db, token: string | undefined): any | null 
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        JOIN clinics c ON c.id = u.clinic_id
+       JOIN roles r ON r.clinic_id = u.clinic_id AND r.key = u.role
        WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1`,
     )
     .get(sha256(token), new Date().toISOString()) as any;

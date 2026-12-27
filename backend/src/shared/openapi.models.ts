@@ -349,8 +349,9 @@ export class AdminCreateUserRequest {
   email!: string;
 
   @ApiProperty({
-    enum: ['doctor', 'receptionist', 'nurse', 'pharmacist', 'lab'],
+    enum: ['doctor', 'assistant', 'receptionist', 'nurse', 'pharmacist', 'lab', 'patient'],
     example: 'doctor',
+    description: 'Built-in role key or a custom role key returned by GET /access/roles.',
   })
   role!: string;
 
@@ -368,9 +369,126 @@ export class AdminCreateUserRequest {
 
   @ApiPropertyOptional({ example: '9826311099' })
   phone?: string;
+
+  @ApiPropertyOptional({
+    example: 'pat-01',
+    description: 'Required when role is patient: the patient record this portal account may view.',
+  })
+  patientId?: string;
 }
 
 export class AdminUpdateUserAccessRequest {
   @ApiProperty({ example: false, description: 'false pauses access and ends active sessions.' })
   isActive!: boolean;
+}
+
+export class UpdateAccessUserRequest {
+  @ApiPropertyOptional({
+    example: false,
+    description: 'false pauses access and ends all sessions; true restores the account.',
+  })
+  isActive?: boolean;
+
+  @ApiPropertyOptional({
+    example: 'assistant',
+    description: 'A role key from the clinic role catalogue; must be strictly below the actor.',
+  })
+  role?: string;
+
+  @ApiPropertyOptional({
+    example: 'pat-01',
+    description: 'Required when assigning the patient portal role; links the account to one patient.',
+  })
+  patientId?: string | null;
+}
+
+export class CreateRoleRequest {
+  @ApiProperty({ example: 'Phlebotomist', minLength: 2, maxLength: 80 })
+  name!: string;
+
+  @ApiPropertyOptional({ example: 'Collects samples and uploads lab reports for the clinic.' })
+  description?: string;
+
+  @ApiProperty({
+    example: 30,
+    minimum: 1,
+    maximum: 99,
+    description: 'Seniority rank. A manager can only create and assign roles below their own level.',
+  })
+  level!: number;
+
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['patients.read', 'labs.read', 'labs.manage'],
+    description: 'Capability keys from the permission catalogue (must be a subset of the actor’s grants).',
+  })
+  permissions!: string[];
+}
+
+export class UpdateRoleRequest {
+  @ApiPropertyOptional({ example: 'Senior Phlebotomist' })
+  name?: string;
+
+  @ApiPropertyOptional()
+  description?: string;
+
+  @ApiPropertyOptional({ example: 35 })
+  level?: number;
+
+  @ApiPropertyOptional({ type: String, isArray: true, example: ['patients.read', 'labs.read'] })
+  permissions?: string[];
+}
+
+export class IntakeVitalsRequest {
+  @ApiPropertyOptional({ nullable: true, example: 72, minimum: 0.5, maximum: 400 })
+  weightKg?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 165, minimum: 20, maximum: 250 })
+  heightCm?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 138, minimum: 50, maximum: 300 })
+  bpSystolic?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 86, minimum: 30, maximum: 200 })
+  bpDiastolic?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 78, minimum: 20, maximum: 250 })
+  pulse?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 36.8, minimum: 30, maximum: 45 })
+  temperatureC?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 98, minimum: 50, maximum: 100 })
+  spo2?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 142, minimum: 20, maximum: 800 })
+  bloodSugarMgDl?: number | null;
+
+  @ApiPropertyOptional({ example: 'Fasting sample on arrival.' })
+  notes?: string;
+}
+
+
+export class CreateReceiptRequest {
+  @ApiProperty({ example: 'pat-01' })
+  patientId!: string;
+
+  @ApiPropertyOptional({ example: 'visit-sunita-3' })
+  visitId?: string;
+
+  @ApiProperty({ example: 700, minimum: 1, maximum: 10000000 })
+  amountInr!: number;
+
+  @ApiProperty({
+    enum: ['consultation', 'lab', 'pharmacy', 'daycare', 'procedure', 'other'],
+    example: 'consultation',
+  })
+  category!: 'consultation' | 'lab' | 'pharmacy' | 'daycare' | 'procedure' | 'other';
+
+  @ApiProperty({ enum: ['cash', 'upi', 'card', 'bank', 'other'], example: 'upi' })
+  method!: 'cash' | 'upi' | 'card' | 'bank' | 'other';
+
+  @ApiPropertyOptional({ example: 'OPD consultation' })
+  notes?: string;
 }

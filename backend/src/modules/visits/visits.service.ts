@@ -3,11 +3,12 @@ import type { Db } from '../../database/db';
 import { nowIso, withTransaction } from '../../database/db';
 import { AppError } from '../../shared/errors';
 import { DB_TOKEN } from '../../shared/tokens';
+import { hasPermission } from '../../shared/permissions';
 import type { AuthContext } from '../../shared/types';
 import {
   actorFrom,
   getVisitFull,
-  notifyRole,
+  notifyPermission,
   writeAudit,
 } from '../../shared/domain';
 import { applyVisitPayload, parseDraftPayload } from '../../shared/visit-payload';
@@ -26,7 +27,7 @@ export class VisitsService {
 
   get(auth: AuthContext, visitId: string) {
     const visit = this.findVisit(visitId, auth.user.clinicId);
-    if (auth.user.role !== 'doctor' && visit.status !== 'finalized') {
+    if (!hasPermission(auth.user, 'visits.write') && visit.status !== 'finalized') {
       throw new AppError(
         403,
         'FORBIDDEN',
@@ -35,7 +36,7 @@ export class VisitsService {
     }
     return {
       visit: getVisitFull(this.db, visit.id, {
-        includePrevious: auth.user.role === 'doctor',
+        includePrevious: hasPermission(auth.user, 'visits.write'),
       }),
     };
   }
@@ -92,33 +93,51 @@ export class VisitsService {
         .run(at, visit.appointment_id);
 
       if (payload.medicines.length > 0) {
-        notifyRole(this.db, auth.user.clinicId, 'pharmacist', {
-          title: `New prescription · ${patient.full_name}`,
-          body: `${doctor.full_name} finalized ${payload.medicines.length} medicine${
-            payload.medicines.length === 1 ? '' : 's'
-          } for Token ${appointment.token_no}.`,
-          kind: 'pharmacy',
-          link: '/pharmacy',
-        });
+        notifyPermission(
+          this.db,
+          auth.user.clinicId,
+          'pharmacy.dispense',
+          {
+            title: `New prescription · ${patient.full_name}`,
+            body: `${doctor.full_name} finalized ${payload.medicines.length} medicine${
+              payload.medicines.length === 1 ? '' : 's'
+            } for Token ${appointment.token_no}.`,
+            kind: 'pharmacy',
+            link: '/pharmacy',
+          },
+          { excludeUserId: auth.user.id },
+        );
       }
       if (payload.labOrders.length > 0) {
         const urgent = payload.labOrders.some((l) => l.priority === 'urgent');
-        notifyRole(this.db, auth.user.clinicId, 'lab', {
-          title: `New lab order · ${patient.full_name}`,
-          body: `${payload.labOrders.length} test${
-            payload.labOrders.length === 1 ? '' : 's'
-          } ordered by ${doctor.full_name}${urgent ? ' · urgent' : ''}.`,
-          kind: 'lab',
-          link: '/lab',
-        });
+        notifyPermission(
+          this.db,
+          auth.user.clinicId,
+          'labs.manage',
+          {
+            title: `New lab order · ${patient.full_name}`,
+            body: `${payload.labOrders.length} test${
+              payload.labOrders.length === 1 ? '' : 's'
+            } ordered by ${doctor.full_name}${urgent ? ' · urgent' : ''}.`,
+            kind: 'lab',
+            link: '/lab',
+          },
+          { excludeUserId: auth.user.id },
+        );
       }
       if (appointment.appointment_type === 'daycare') {
-        notifyRole(this.db, auth.user.clinicId, 'nurse', {
-          title: `Day care ready · ${patient.full_name}`,
-          body: `Care plan finalized for Token ${appointment.token_no}.`,
-          kind: 'care',
-          link: '/nurse',
-        });
+        notifyPermission(
+          this.db,
+          auth.user.clinicId,
+          'care.manage',
+          {
+            title: `Day care ready · ${patient.full_name}`,
+            body: `Care plan finalized for Token ${appointment.token_no}.`,
+            kind: 'care',
+            link: '/nurse',
+          },
+          { excludeUserId: auth.user.id },
+        );
       }
       writeAudit(this.db, actorFrom(auth), 'visit.finalized', 'visit', visit.id, {
         visitId: visit.id,

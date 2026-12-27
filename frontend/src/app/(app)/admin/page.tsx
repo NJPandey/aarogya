@@ -35,6 +35,7 @@ import {
 
 const ROLE_CHIPS: Array<{ key: keyof AdminOverview['staff']; label: string }> = [
   { key: 'doctors', label: 'Doctors' },
+  { key: 'assistants', label: 'Assistants' },
   { key: 'receptionists', label: 'Front desk' },
   { key: 'nurses', label: 'Nurses' },
   { key: 'pharmacists', label: 'Pharmacy' },
@@ -71,7 +72,7 @@ export default function AdminOverviewPage() {
             <Link href="/admin/audit" className="btn btn-secondary">
               <ShieldCheck size={16} /> Audit trail
             </Link>
-            <Link href="/admin/team" className="btn btn-primary">
+            <Link href="/team" className="btn btn-primary">
               <UserRoundCog size={16} /> Team &amp; access
             </Link>
           </>
@@ -163,7 +164,7 @@ export default function AdminOverviewPage() {
                 </div>
                 <div className="membership-foot">
                   <span className="membership-note">Demo billing · no payment is processed here</span>
-                  <Link href="/admin/team" className="btn btn-sm membership-action">
+                  <Link href="/team" className="btn btn-sm membership-action">
                     Manage team <ArrowRight size={15} />
                   </Link>
                 </div>

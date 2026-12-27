@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FullPageLoader } from '@/components/app-shell';
-import { homeForRole } from '@/lib/access';
+import { homeForUser } from '@/lib/access';
 import { useAuth } from '@/lib/auth';
 
 export default function HomePage() {
@@ -12,7 +12,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (loading) return;
-    router.replace(user ? homeForRole(user.role) : '/login');
+    router.replace(user ? homeForUser(user) : '/login');
   }, [loading, user, router]);
 
   return (

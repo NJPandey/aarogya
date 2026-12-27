@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { hasPermission } from '@/lib/access';
 import { formatDate, patientMeta, todayISO } from '@/lib/format';
 import { useDebouncedValue, useDocumentTitle } from '@/lib/hooks';
 import type { PatientListItem } from '@/lib/types';
@@ -92,8 +93,8 @@ export default function PatientsPage() {
   const [query, setQuery] = useState('');
   const [registerOpen, setRegisterOpen] = useState(false);
   const debounced = useDebouncedValue(query, 250);
-  const canRegister = user?.role === 'doctor' || user?.role === 'receptionist';
-  const isReception = user?.role === 'receptionist';
+  const canRegister = hasPermission(user, 'patients.create');
+  const isReception = !hasPermission(user, 'patients.clinical.read');
 
   const patientsQuery = useQuery({
     queryKey: ['patients', debounced],

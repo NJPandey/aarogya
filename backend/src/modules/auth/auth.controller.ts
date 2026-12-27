@@ -16,8 +16,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Public, Roles } from '../../shared/guards';
-import { ALL_ROLES } from '../../shared/types';
+import { Public } from '../../shared/guards';
 import {
   ApiProtected,
   ApiValidationError,
@@ -76,7 +75,6 @@ export class AuthController {
     return this.auth.demoLogin(body, res);
   }
 
-  @Roles(...ALL_ROLES)
   @Get('me')
   @ApiProtected()
   @ApiOperation({ summary: 'Return the signed-in user' })
@@ -85,7 +83,6 @@ export class AuthController {
     return { user: req.auth!.user };
   }
 
-  @Roles(...ALL_ROLES)
   @Post('logout')
   @HttpCode(200)
   @ApiProtected()

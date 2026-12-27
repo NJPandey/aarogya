@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
-import { ROLE_LABEL } from '@/lib/access';
+import { roleLabel } from '@/lib/access';
 import {
   auditActionLabel,
   auditIconName,
@@ -20,7 +20,7 @@ import {
 } from '@/lib/audit';
 import { formatDateTime, formatRelative, shortId } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
-import type { AuditRow, Role } from '@/lib/types';
+import type { AuditRow } from '@/lib/types';
 import { AppIcon } from '@/components/art';
 import {
   Avatar,
@@ -31,11 +31,6 @@ import {
   PageHeader,
   Skeleton,
 } from '@/components/ui';
-
-function roleLabel(role: string | null): string | null {
-  if (!role) return null;
-  return ROLE_LABEL[role as Role] ?? role;
-}
 
 export default function AdminAuditPage() {
   useDocumentTitle('Audit trail');

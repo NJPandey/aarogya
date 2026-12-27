@@ -12,7 +12,7 @@ handoffs, role-scoped privacy and a record that is ready to print.
 The web app is responsive and installable as a PWA; it is **not** a React Native
 app. The API-first design leaves room for a future native client.
 
-- **GitHub Pages interactive demo:** https://njpandey.github.io/aarogya/ — the full app with a browser-local SQLite demo database, persistent sign-in and all six roles (no server needed; [how it works](docs/09-PAGES-DEMO.md)).
+- **GitHub Pages interactive demo:** https://njpandey.github.io/aarogya/ — the full app with a browser-local SQLite demo database, persistent sign-in and all eight built-in roles plus custom roles (no server needed; [how it works](docs/09-PAGES-DEMO.md)).
 - **Legacy static tour:** https://njpandey.github.io/aarogya/tour/ — the earlier screenshot walkthrough, still available.
 - **Repository:** https://github.com/NJPandey/aarogya
 - **Container image:** `ghcr.io/njpandey/aarogya:latest`
@@ -33,15 +33,20 @@ app. The API-first design leaves room for a future native client.
 
 ## What’s inside
 
-| Role | What they can do |
+| Role (level) | What they can do |
 |---|---|
-| **Doctor** | Today queue with tokens/flags; start a consultation; history & exam; vitals with BMI; diagnosis search; investigations; medicines; lifestyle plan; follow-up; autosaved draft; review & atomic finalize; print-ready prescription; notification deep links |
-| **Reception** | Front desk board for any date; 15-minute slot booking; multi-doctor availability; token issuance; walk-ins; check-in / cancel; register patient with duplicate-phone handling; link to patients (demographics + appointments only) |
-| **Nurse (day care)** | Today's care floor; read the finalized doctor plan; record vitals & observations; save; start care; complete & lock the session |
-| **Pharmacist** | Pending / dispensed prescription queue; diagnosis + stock-aware detail; transactional dispense; inventory with low-stock watch; restock |
-| **Lab reporter** | Urgent-aware worklist; collect → process → enter result (value, unit, range, flag, notes) → release; doctor notification; locked results |
-| **Admin / founder** | Clinic plan & seats, 7-day appointment rhythm, safely aggregated stats; invite staff; pause/restore access; plain-language audit trail — **no patient-level clinical access** |
-| **Everyone** | Role-aware navigation and route guard, command palette (`⌘K` / `Ctrl+K`) for allowed patient search, notification inbox, light/dark theme, responsive mobile layout, PWA manifest & icons |
+| **Admin / founder (100)** | Full access to every module: clinical workspace, team, roles, billing and audit; assign doctors and manage everything below |
+| **Doctor (80)** | Every operational permission below admin — OPD, patients, intake, visits, labs, pharmacy, care, team, billing, audit; create assistants/lower roles; cannot open the admin overview |
+| **Doctor Assistant (60)** | Delegates reception, nurse, pharmacist, lab, patient and custom roles below level 60; can view/coordinate front desk, intake, clinical records and billing |
+| **Reception (40)** | Front desk board; 15-minute slot booking; check-in / cancel; register patient with duplicate-phone handling; **record initial vitals instantly** (weight, BP, oxygen, sugar…); issue payment receipts; no clinical notes |
+| **Nurse (40)** | Today's care floor; read the finalized doctor plan; record vitals & observations; start/complete & lock the session; view labs |
+| **Pharmacist (40)** | Pending / dispensed prescription queue; diagnosis + stock-aware detail; transactional dispense; inventory + restock; no patient chart/labs |
+| **Lab Technician (40)** | Patient details + doctor-prescribed tests; urgent-aware worklist; collect → process → upload result → release; live waiting + turnaround time |
+| **Patient (10)** | Own portal only: finalized prescriptions, released lab reports, own payment receipts |
+| **Custom roles** | Managers with `roles.manage` can create roles below their level, within their delegation ceiling; system roles stay immutable |
+| **Everyone** | Capability-driven navigation / route guard, command palette (`⌘K` / `Ctrl+K`), notifications, light/dark theme, responsive PWA shell |
+
+Permissions + delegation rules: [Role & access guide](docs/11-RBAC-AND-ROLE-GUIDE.md).
 
 ### A look inside
 
@@ -52,6 +57,14 @@ app. The API-first design leaves room for a future native client.
 | Front desk | Lab worklist |
 |---|---|
 | [![Reception](docs/screenshots/06-reception.png)](docs/screenshots/06-reception.png) | [![Lab](docs/screenshots/12-lab.png)](docs/screenshots/12-lab.png) |
+
+| Team & roles (delegation) | Patient portal |
+|---|---|
+| [![Team and roles](docs/screenshots/35-assistant-custom-role.png)](docs/screenshots/35-assistant-custom-role.png) | [![Patient portal](docs/screenshots/37-patient-portal.png)](docs/screenshots/37-patient-portal.png) |
+
+| Billing receipts | Admin audit trail |
+|---|---|
+| [![Billing receipts](docs/screenshots/36-billing-receipts.png)](docs/screenshots/36-billing-receipts.png) | [![Audit trail](docs/screenshots/31-admin-audit.png)](docs/screenshots/31-admin-audit.png) |
 
 More screenshots in [`docs/screenshots/`](docs/screenshots/), including dark
 theme, mobile, pharmacy drawer, nurse completion, admin team/audit.
@@ -73,14 +86,18 @@ email below. All seeded accounts share the password **`Aarogya@2026`**.
 | Role | Name | Email |
 |---|---|---|
 | Doctor (demo tile) | Dr. Ananya Sharma | `ananya@aarogya.health` |
+| Doctor Assistant | Meera Joshi | `meera@aarogya.health` |
 | Reception | Pooja Sahu | `pooja@aarogya.health` |
 | Nurse | Sister Lata Yadav | `lata@aarogya.health` |
 | Pharmacist | Rakesh Gupta | `rakesh@aarogya.health` |
-| Lab reporter | Imran Qureshi | `imran@aarogya.health` |
+| Lab Technician | Imran Qureshi | `imran@aarogya.health` |
 | Admin / founder | Kabir Mehta | `admin@aarogya.health` |
+| Patient portal | Sunita Verma | `sunita@aarogya.health` |
 
-Also seeded: Dr. Rohan Deshmukh (`rohan@…`) and Dr. Sneha Kulkarni (`sneha@…`).
-All names, phone numbers and clinical records are synthetic.
+Also seeded: Dr. Rohan Deshmukh (`rohan@…`), Dr. Sneha Kulkarni (`sneha@…`),
+and the patient portal is linked to `pat-01`. All names, phone numbers and
+clinical records are synthetic. There is no public self-sign-up: an admin or
+delegated manager creates the account and assigns its role.
 
 **A short loop to try:** log in as **Doctor** → open Sunita Verma's consult,
 fill complaint/diagnosis/medicine/lab, finalize → **Lab** releases HbA1c →
@@ -114,25 +131,32 @@ frontend — Next.js 16 App Router (React 19, TanStack Query, custom CSS tokens)
    │  next.config.mjs rewrite /api/:path* → API_ORIGIN (127.0.0.1:8787)
    ▼
 backend — NestJS 12 (Express adapter)
-   global AuthGuard → RolesGuard → feature controllers → services
+   global AuthGuard → PermissionsGuard → feature controllers → services
    shared validation · projections · audit · notifications · visit-payload
    │  prepared SQL, BIF/transactions
    ▼
 SQLite  data/aarogya.db  (WAL, foreign keys, single-file backups)
 ```
 
-- **NestJS feature modules:** auth, meta, patients, appointments, doctor, visits,
-  lab, pharmacy, care, admin, notifications. `AppModule.register(db, config)`
-  makes tests boot the real app with an in-memory DB.
+- **NestJS feature modules:** auth, meta, access, patients, appointments, doctor,
+  visits, intake, lab, pharmacy, care, billing, portal, admin, notifications.
+  `AppModule.register(db, config)` boots the real app with an in-memory DB.
+- **RBAC:** `roles` rows carry a clinic-scoped permission list + seniority
+  level; controllers use `@RequirePermissions(...)`, `PermissionsGuard` checks
+  capability (`*` only for admin), and services add ownership/data-scope checks.
+  `AccessService` handles delegation, custom roles and team accounts. Read
+  [docs/11-RBAC-AND-ROLE-GUIDE.md](docs/11-RBAC-AND-ROLE-GUIDE.md).
 - **Key transactions:** booking (token/slot/day-care session), draft save,
   **atomic finalize** (validation + child rows + appointment completion +
   pharmacy/lab/nurse notifications + audit), lab transitions, and dispense
   (stock deduction + dispense row). Double finalize/dispense cannot duplicate.
 - **Security:** scrypt password hashes, revocable hashed sessions in HttpOnly
-  SameSite cookies, global role guards, service-level ownership checks,
-  reception patient projections with no clinical fields, admin never gets
-  patient names/clinical text, login throttling, Helmet headers, audit trail
-  without sensitive narrative. See [HLD §6](docs/03-HLD.md#6-security-architecture).
+  SameSite cookies, global AuthGuard + permission guard, service-level
+  ownership checks, reception patient projections with no clinical fields,
+  session-bound patient portal isolation, login throttling, Helmet headers,
+  audit trail without sensitive narrative. Admin is intentionally wildcard;
+  doctor holds every operational grant; delegation is level + capability
+  ceiling checked. See [HLD §6](docs/03-HLD.md#6-security-architecture).
 - **Mobile:** responsive breakpoints (sidebar → off-canvas drawer, stacked cards,
   bottom-sheet modals), theme persistence, installable manifest/icons. Native
   store apps and offline sync are explicitly **not** in this release.
@@ -142,11 +166,11 @@ SQLite  data/aarogya.db  (WAL, foreign keys, single-file backups)
 ## Project map
 
 ```
-backend/            NestJS API; src/{modules,config,shared,database,scripts}; test/ (9 files)
+backend/            NestJS API; src/{modules,config,shared,database,scripts}; test/ (12 files)
 frontend/           Next.js App Router; src/{app,components,lib}; tests/ (4 files incl. RTL)
   src/demo/          Vite Pages entry, HashRouter shims, browser-local API
   vite.config.mts    static Pages build config
-e2e/                9 Next/Nest cross-role journeys + 2 static-Pages demo checks
+e2e/                13 Next/Nest cross-role journeys + 2 static-Pages demo checks
 playwright.demo.config.ts · scripts/export-demo-db.ts · scripts/static-demo-server.mjs
 scripts/            e2e-api.ts · start-prod.mjs · smoke.mjs · check-versions.mjs
 docs/               PRD, stories, HLD, LLD, test strategy, design system, operations, screenshots
@@ -162,33 +186,29 @@ data/ · backups/    gitignored runtime DB and backup copies
 ```bash
 npm run lint         # ESLint (0 errors, 0 warnings)
 npm run typecheck    # Nest API + Next web
-npm run test:api     # 49 backend tests (32 integration + 7 unit + 3 OpenAPI + 4 config + 3 layer checks)
-npm run test:web     # 28 frontend tests (12 logic + 16 RTL component/UI)
+npm run test:api     # 56 backend tests (39 integration/migration + 7 unit + 3 OpenAPI + 4 config + 3 layer checks)
+npm run test:web     # 29 frontend tests (13 logic + 16 RTL component/UI)
 npm test             # both
 npm run test:api:coverage   # V8 coverage with backend thresholds
 npm run test:web:coverage   # V8 coverage with frontend thresholds
-npm run test:e2e     # 9 Playwright browser journeys — build first
+npm run test:e2e     # 13 Playwright browser journeys — build first
 npm run build:pages  # seed snapshot + Vite static Pages demo build
-npm run test:e2e:pages # 11 Playwright checks against the static Pages demo
+npm run test:e2e:pages # 15 Playwright checks against the static Pages demo
 npm run ci           # lint → typecheck → coverage tests → build
 npm run smoke        # zero-dep health/auth smoke against a running server
 ```
 
-**Verified 27 Dec 2026:** backend **49/49**, frontend **28/28**, Playwright
-**9/9** (~41 s, fresh `data/e2e.db`, built API + built Next, Chromium) **plus
-11/11 against the static GitHub Pages bundle** (the same 9 journeys + 2 demo
-auth/persistence checks). Lint & typecheck clean, production build green
-(14 Next routes). Backend coverage is
-**93.1% statements / 79.0% branches / 99.2% functions / 94.9% lines**; frontend
-coverage (logic, shared UI, login, prescription sheet) is **73.9% / 68.9% /
-85.2% / 80.2%**. Both `test:*:coverage` commands enforce Spendwise-style
-thresholds (70% statements, 60% branches, 70% functions, 70% lines) and fail
-CI below them. E2E covers all six roles and the
-closed loop: doctor finalize → lab collect/process/release → doctor notification
-→ patient labs, pharmacy dispense + stock math + restock, nurse plan/vitals/
-start/complete, reception check-in/cancel/registration/slot booking + privacy,
-admin staff add/pause/restore/audit + forbidden clinical route, command palette,
-dark theme persistence, and 390×844 mobile with no horizontal overflow.
+**Verified 27 Dec 2026 (release 1.3.0):** backend **56/56**, frontend **29/29**,
+Playwright **13/13** (~47 s, fresh `data/e2e.db`, built API + built Next,
+Chromium) **plus 15/15 against the static GitHub Pages bundle** (the same 13
+journeys + 2 demo auth/persistence checks). Lint & typecheck clean, production
+build green (18 Next routes). Backend coverage is **90.3% statements / 75.6%
+branches / 96.4% functions / 92.5% lines**; frontend coverage is **72.8% /
+66.3% / 85.4% / 79.8%**. Both coverage commands enforce thresholds (70% stats,
+60% branches, 70% functions, 70% lines). E2E now covers the previous closed
+loop plus admin full access → create doctor, assistant custom-role delegation,
+reception vitals entry → doctor display, billing receipt issuance and the
+patient portal's own-record isolation.
 
 The follow-up **live Chrome role audit** (27 Dec) added regression checks for
 in-progress autosave (blank medicine row / half-entered BP) and command-palette
@@ -205,8 +225,8 @@ in [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md) and
 modelled on Spendwise: lint, typecheck, production dependency audit + tracked
 secret/database check, backend unit/integration/OpenAPI tests with coverage,
 frontend logic + React Testing Library tests with coverage, Nest+Next build,
-Playwright E2E on a fresh DB (9 journeys) **and against the static Pages demo
-(11 tests)**, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
+Playwright E2E on a fresh DB (13 journeys) **and against the static Pages demo
+(15 tests)**, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
 `:sha` with a container smoke test, then on `main` the Docker-built Vite demo
 is deployed to **GitHub Pages** and smoke-checked. The Pages demo reuses the
 real pages and Nest service classes with browser-local sql.js + localStorage;
@@ -218,7 +238,7 @@ health, runs authenticated smoke; fails loudly if not configured).
 [`release.yml`](.github/workflows/release.yml) creates tagged source releases
 with checksums. CI also enforces `npm run version:check`; the release workflow
 refuses a tag that does not equal `v<package.json version>`. Current release:
-**[1.2.0](CHANGELOG.md)**. Dependabot is enabled.
+**[1.3.0](CHANGELOG.md)**. Dependabot is enabled.
 
 See [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) for Docker, GHCR,
 Pages, deploy steps, rollback, backups, production checklist and troubleshooting.
@@ -234,10 +254,11 @@ Pages, deploy steps, rollback, backups, production checklist and troubleshooting
 | [Design system](docs/06-DESIGN-SYSTEM.md) | tokens, type, components, accessibility, print |
 | [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) | env, Docker, CI/CD, GHCR, deploy hook, backups, runbook |
 | [Usability review](docs/USABILITY-REVIEW.md) | what was inspected, what was fixed, what remains |
-| [Role audit — 27 Dec](docs/08-ROLE-AUDIT.md) | live-browser audit across all roles, three bugs fixed, regression evidence |
+| [RBAC & role guide](docs/11-RBAC-AND-ROLE-GUIDE.md) | eight built-in roles, 27 capabilities, delegation ceiling, custom roles, intake / receipts / portal, test map |
+| [Role audit — 27 Dec](docs/08-ROLE-AUDIT.md) | historical 1.1 live-browser audit (six-role era), three bugs fixed, regression evidence |
 | [Pages demo architecture](docs/09-PAGES-DEMO.md) | Vite build, sql.js adapter, localStorage lifecycle, demo auth boundary |
 | [Enterprise MVC guide](docs/10-ENTERPRISE-MVC.md) | Spring-Boot-style layer map, models/DTOs, config, SQLite choice, tests |
-| [Changelog](CHANGELOG.md) | semantic version history; current release **1.2.0** |
+| [Changelog](CHANGELOG.md) | semantic version history; current release **1.3.0** |
 
 **Agent customisations:** [AGENTS.md](AGENTS.md) is the always-loaded guide;
 `.agents/rules/` holds triggered architecture/Pages/release invariants and
@@ -246,8 +267,8 @@ release verification (official Antigravity `.agents/` layout).
 
 ## Scope & non-claims
 
-This is a v1 clinic MVP, not a certified medical device or compliance package.
-Not included: patient-facing app/login, ABHA/ABDM, SMS/WhatsApp, online payments,
+This is a v1.3 clinic MVP, not a certified medical device or compliance package.
+Not included: ABHA/ABDM, SMS/WhatsApp, online payments,
 insurance, e-signature certification, drug interaction checking, multi-branch
 SaaS control plane, native mobile apps, offline sync, real clinical decision
 support, or load/penetration testing. **The doctor remains the decision-maker.**

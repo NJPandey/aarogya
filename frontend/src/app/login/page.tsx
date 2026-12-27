@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  ClipboardList,
   ConciergeBell,
   Eye,
   EyeOff,
@@ -21,13 +22,14 @@ import {
 import { api, errorMessage } from '@/lib/api';
 import { getLocalApiHandler } from '@/lib/local-api-bridge';
 import { useAuth } from '@/lib/auth';
-import { homeForRole } from '@/lib/access';
+import { homeForUser } from '@/lib/access';
 import type { AuthConfig, Role } from '@/lib/types';
 import { BrandLockup, CategoryArt, type Tone } from '@/components/art';
 import { Avatar, Banner, Spinner } from '@/components/ui';
 
 const ROLE_ART: Record<string, { icon: typeof Stethoscope; tone: Tone }> = {
   stethoscope: { icon: Stethoscope, tone: 'mint' },
+  'clipboard-list': { icon: ClipboardList, tone: 'mint' },
   'concierge-bell': { icon: ConciergeBell, tone: 'sun' },
   'heart-pulse': { icon: HeartPulse, tone: 'rose' },
   pill: { icon: Pill, tone: 'sky' },
@@ -58,7 +60,7 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (!authLoading && user) router.replace(homeForRole(user.role));
+    if (!authLoading && user) router.replace(homeForUser(user));
   }, [authLoading, user, router]);
 
   const toggleTheme = () => {
@@ -79,7 +81,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const signedIn = await login(email.trim(), password);
-      router.replace(homeForRole(signedIn.role));
+      router.replace(homeForUser(signedIn));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -93,7 +95,7 @@ export default function LoginPage() {
     setDemoBusy(role);
     try {
       const signedIn = await demoLogin(role);
-      router.replace(homeForRole(signedIn.role));
+      router.replace(homeForUser(signedIn));
     } catch (cause) {
       setError(errorMessage(cause));
       setDemoBusy(null);

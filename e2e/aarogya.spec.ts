@@ -59,7 +59,7 @@ test('unauthenticated staff are sent to sign in with every demo role visible', a
   await page.goto(appUrl('/doctor'), { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Sign in to your clinic' })).toBeVisible();
-  for (const role of ['doctor', 'receptionist', 'nurse', 'pharmacist', 'lab', 'admin']) {
+  for (const role of ['doctor', 'assistant', 'receptionist', 'nurse', 'pharmacist', 'lab', 'admin', 'patient']) {
     await expect(page.getByTestId(`demo-role-${role}`)).toBeVisible();
   }
   await expect(page.locator('.login-hero')).toContainText('Every patient’s story');
@@ -74,6 +74,7 @@ test('doctor reviews Sunita’s story, completes the consultation, and prints th
   await snap(page, '20-doctor-today.png', true);
 
   await startConsult(page, 'Sunita Verma');
+  await expect(page.locator('[aria-label="Reception intake vitals"]')).toContainText('Sugar 142 mg/dL');
 
   // Prior-visit context is visible in the rail — nothing is auto-copied.
   await expect(page.locator('.previous-card')).toContainText('Last visit');
@@ -401,6 +402,27 @@ test('reception checks in, registers a new patient, books & checks in a slot, an
   await expect(ashaRow).toBeVisible({ timeout: 15_000 });
   await expect(ashaRow).toContainText('Waiting');
   await expect(ashaRow).toContainText('Token 08');
+
+  // Initial check-up vitals: reception records them instantly and the board
+  // reflects them without a refresh. They are visible to the doctor next.
+  await ashaRow.getByRole('button', { name: 'Record vitals for Asha E2E' }).click();
+  const vitalsDialog = page.getByRole('dialog');
+  await expect(vitalsDialog.getByRole('heading', { name: 'Asha E2E' })).toBeVisible();
+  await vitalsDialog.getByLabel('Weight in kg').fill('54');
+  await vitalsDialog.getByLabel('Height in cm').fill('158');
+  await vitalsDialog.getByLabel('BP systolic in mmHg').fill('118');
+  await vitalsDialog.getByLabel('BP diastolic in mmHg').fill('76');
+  await vitalsDialog.getByLabel('Pulse in /min').fill('82');
+  await vitalsDialog.getByLabel('Temperature in °C').fill('36.9');
+  await vitalsDialog.getByLabel('SpO₂ in %').fill('99');
+  await vitalsDialog.getByLabel('Blood sugar in mg/dL').fill('104');
+  await vitalsDialog.getByLabel(/^Notes/).fill('Sore throat; no breathlessness.');
+  await vitalsDialog.getByRole('button', { name: 'Save vitals' }).click();
+  await expect(page.getByText(/Vitals saved for Asha E2E — doctor notified/)).toBeVisible();
+  await expect(vitalsDialog).toBeHidden({ timeout: 15_000 });
+  await expect(ashaRow).toContainText('BP 118/76');
+  await expect(ashaRow).toContainText('Sugar 104 mg/dL');
+
   await snap(page, '29-reception-new-booking.png', true);
 
   // Front desk sees demographics + appointments only.
@@ -415,7 +437,7 @@ test('reception checks in, registers a new patient, books & checks in a slot, an
   expect(bodyText).not.toContain('E11.9');
 });
 
-test('admin adds a staff member, pauses and restores access, reads the audit trail, and has no clinical access', async ({
+test('admin has full access, creates a doctor account, pauses and restores access, and reads the audit trail', async ({
   page,
 }) => {
   await loginAs(page, 'admin');
@@ -428,18 +450,18 @@ test('admin adds a staff member, pauses and restores access, reads the audit tra
   expect(adminText).not.toContain('E11.9');
 
   await page.getByRole('link', { name: 'Team & access', exact: true }).first().click();
-  await page.waitForURL(/\/admin\/team$/);
-  await expect(page.getByRole('heading', { name: /A team with the right keys/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Add staff member' }).click();
+  await page.waitForURL(/\/team$/);
+  await expect(page.getByRole('heading', { name: /The right access/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Add person' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: 'Add a staff member' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Add a person to the team' })).toBeVisible();
   await dialog.getByLabel('Full name').fill('Dr. Nisha E2E');
   await dialog.getByLabel('Work email').fill('nisha.e2e@aarogya.health');
   await dialog.getByLabel('Role').selectOption('doctor');
   await dialog.getByLabel(/Title/).fill('Duty Medical Officer');
   await dialog.getByLabel('Temporary password').fill('StrongPass@1');
-  await dialog.getByRole('button', { name: /Create staff account/ }).click();
-  await expect(page.getByText(/Dr. Nisha E2E added/)).toBeVisible();
+  await dialog.getByRole('button', { name: /Create account/ }).click();
+  await expect(page.getByText(/Dr. Nisha E2E added as Doctor/)).toBeVisible();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 
   const row = page.locator('.team-row').filter({ hasText: 'Dr. Nisha E2E' });
@@ -462,10 +484,14 @@ test('admin adds a staff member, pauses and restores access, reads the audit tra
   await expect(page.locator('.audit-card')).toContainText('Staff access restored');
   await snap(page, '31-admin-audit.png', true);
 
+  // Admin is now the super-user: full access includes clinical surfaces.
   await page.goto(appUrl('/patients'), { waitUntil: 'networkidle' });
-  await expect(page.getByRole('heading', { name: /This desk isn.t part of your workspace/ })).toBeVisible();
-  await expect(page.locator('.patient-row')).toHaveCount(0);
-  await expect(page.locator('.profile-name')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /This desk isn.t part of your workspace/ })).toHaveCount(0);
+  await page.getByLabel('Search patients by name, phone or patient code').fill('Sunita Verma');
+  await page.getByRole('link', { name: 'Open Sunita Verma' }).click();
+  await expect(page.locator('.profile-name')).toHaveText('Sunita Verma');
+  await expect(page.locator('.tabs')).toHaveCount(1);
+  await expect(page.locator('body')).toContainText('Type 2 diabetes mellitus');
 });
 
 test('command palette searches patients, dark theme persists, and the mobile shell stays inside the screen', async ({
@@ -512,4 +538,100 @@ test('command palette searches patients, dark theme persists, and the mobile she
   overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, 'patients mobile horizontal overflow').toBeLessThanOrEqual(1);
   await snap(page, '34-patients-mobile.png', true);
+});
+
+
+test('assistant creates a custom role and delegates an account strictly below their level', async ({ page }) => {
+  await loginAs(page, 'assistant');
+  await expect(page.locator('h1')).toContainText('The right access');
+  await page.getByRole('button', { name: 'Custom role', exact: true }).click();
+  const roleDialog = page.getByRole('dialog');
+  await expect(roleDialog.getByRole('heading', { name: 'Create a custom role' })).toBeVisible();
+  await roleDialog.getByLabel('Role name').fill('E2E Sample Collector');
+  await roleDialog.getByLabel(/What is this role for/).fill('Collects samples and releases basic lab reports.');
+  await roleDialog.getByLabel('Seniority level').fill('30');
+  await roleDialog.getByRole('checkbox', { name: /View patients/ }).check();
+  await roleDialog.getByRole('checkbox', { name: /View lab worklist/ }).check();
+  await roleDialog.getByRole('checkbox', { name: /Collect, process and release lab results/ }).check();
+  await roleDialog.getByRole('button', { name: 'Create role' }).click();
+  await expect(page.getByText(/E2E Sample Collector saved · level 30/)).toBeVisible();
+  await expect(roleDialog).toBeHidden({ timeout: 15_000 });
+
+  await page.getByRole('tab', { name: /Roles & capabilities/ }).click();
+  await expect(page.locator('body')).toContainText('E2E Sample Collector');
+  await expect(page.locator('body')).toContainText('Custom');
+  await page.getByRole('tab', { name: /^Team/ }).click();
+
+  await page.getByRole('button', { name: 'Add person' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Add a person to the team' })).toBeVisible();
+  await dialog.getByLabel('Full name').fill('Rekha E2E');
+  await dialog.getByLabel('Work email').fill('rekha.e2e@aarogya.health');
+  await dialog.getByLabel('Role').selectOption({ label: 'E2E Sample Collector · level 30' });
+  await dialog.getByLabel('Temporary password').fill('StrongPass@1');
+  await dialog.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText(/Rekha E2E added as E2E Sample Collector/)).toBeVisible();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const row = page.locator('.team-row').filter({ hasText: 'Rekha E2E' });
+  await expect(row).toContainText('E2E Sample Collector');
+  await expect(row).toContainText('Level 30');
+  await snap(page, '35-assistant-custom-role.png', true);
+});
+
+test('a custom-role account lands on its capability home and cannot open the team console', async ({ page }) => {
+  await page.goto(appUrl('/login'), { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('Work email').fill('rekha.e2e@aarogya.health');
+  await page.getByLabel('Password', { exact: true }).fill('StrongPass@1');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/lab$/, { timeout: 25_000 });
+  await expect(page.locator('h1')).toContainText('Samples in');
+  await expect(page.locator('.nav-item').filter({ hasText: 'Patients' })).toBeVisible();
+  await expect(page.locator('.nav-item').filter({ hasText: 'Team & roles' })).toHaveCount(0);
+  await page.goto(appUrl('/team'), { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: /This desk isn.t part of your workspace/ })).toBeVisible();
+});
+
+test('reception issues a numbered payment receipt and the ledger total rises', async ({ page }) => {
+  await loginAs(page, 'receptionist');
+  await page.goto(appUrl('/billing'), { waitUntil: 'networkidle' });
+  await expect(page.locator('h1')).toContainText('Every payment');
+  await expect(page.locator('body')).toContainText('R-00001');
+  await page.getByRole('button', { name: 'New receipt' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Record a payment receipt' })).toBeVisible();
+  await dialog.getByLabel('Patient').selectOption('pat-01');
+  await dialog.getByLabel('Amount (INR)').fill('300');
+  await dialog.getByLabel('Category').selectOption('procedure');
+  await dialog.getByLabel('Payment method').selectOption('cash');
+  await dialog.getByLabel(/^Notes/).fill('E2E dressing charge');
+  await dialog.getByRole('button', { name: 'Issue receipt' }).click();
+  await expect(page.getByText(/Receipt R-00004 issued · ₹300/)).toBeVisible();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator('body')).toContainText('R-00004');
+  await expect(page.locator('body')).toContainText('E2E dressing charge');
+  await snap(page, '36-billing-receipts.png', true);
+});
+
+test('the patient portal shows only Sunita’s own prescriptions, released labs and receipts', async ({ page }) => {
+  await loginAs(page, 'patient');
+  await expect(page.locator('h1')).toContainText('Your health');
+  await expect(page.locator('.profile-name')).toHaveText('Sunita Verma');
+  await expect(page.locator('.nav-item')).toHaveCount(1);
+  await expect(page.locator('.nav-item')).toContainText('My health');
+  await expect(page.locator('body')).toContainText('HbA1c');
+  await expect(page.locator('body')).toContainText('7.8');
+  await expect(page.locator('body')).toContainText('R-00004');
+  await expect(page.locator('body')).toContainText('E2E dressing charge');
+  await expect(page.locator('body')).not.toContainText('Arjun Patel');
+
+  await snap(page, '37-patient-portal.png', true);
+  await page.getByRole('button', { name: /View prescription/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('.prescription-sheet')).toContainText('Metformin');
+  await expect(dialog.locator('.prescription-sheet')).toContainText('Type 2 diabetes mellitus');
+  await page.keyboard.press('Escape');
+
+  await page.goto(appUrl('/patients'), { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: /This desk isn.t part of your workspace/ })).toBeVisible();
 });

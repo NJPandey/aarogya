@@ -9,7 +9,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '../../shared/guards';
+import { RequirePermissions } from '../../shared/guards';
 import {
   ApiConflictError,
   ApiNotFoundError,
@@ -19,16 +19,14 @@ import {
 import { CreatePatientRequest } from '../../shared/openapi.models';
 import { PatientsService } from './patients.service';
 
-const PATIENT_ROLES = ['doctor', 'receptionist', 'nurse'] as const;
-
 @ApiTags('Patients')
 @ApiProtected()
 @Controller('patients')
-@Roles(...PATIENT_ROLES)
 export class PatientsController {
   constructor(@Inject(PatientsService) private readonly patients: PatientsService) {}
 
   @Get()
+  @RequirePermissions('patients.read')
   @ApiOperation({
     summary: 'List / search patients with role-projected fields',
     description:
@@ -41,7 +39,7 @@ export class PatientsController {
   }
 
   @Post()
-  @Roles('doctor', 'receptionist')
+  @RequirePermissions('patients.create')
   @ApiOperation({
     summary: 'Register a patient (doctor or receptionist)',
     description:
@@ -56,6 +54,7 @@ export class PatientsController {
   }
 
   @Get(':id')
+  @RequirePermissions('patients.read')
   @ApiOperation({
     summary: 'Patient 360 (role-projected)',
     description:
@@ -72,11 +71,11 @@ export class PatientsController {
 @ApiTags('Patients')
 @ApiProtected()
 @Controller('search')
-@Roles(...PATIENT_ROLES)
 export class SearchController {
   constructor(@Inject(PatientsService) private readonly patients: PatientsService) {}
 
   @Get()
+  @RequirePermissions('patients.read')
   @ApiOperation({
     summary: 'Quick patient lookup for the command palette',
     description: 'Role-scoped: only doctor, nurse and receptionist may search patients.',
