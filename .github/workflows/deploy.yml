@@ -1,0 +1,71 @@
+name: Deploy Production (optional host hook)
+
+# Manual, environment-scoped deployment. Configure in:
+#   Settings → Environments → production → Secrets: DEPLOY_HOOK_URL
+#     (Render/Railway/Fly/VPS webhook or small deploy-script URL that pulls
+#      the GHCR image built by CI and restarts the container)
+#   Settings → Environments → production → Variables: PRODUCTION_URL
+#     (e.g. https://aarogya.example.com)
+# The workflow fails loudly if either is missing; it never fakes a deployment.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Trigger host deploy → verify → authenticated smoke
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Validate configured deploy hook
+        env:
+          HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK_URL" ]; then
+            echo "::error::Set DEPLOY_HOOK_URL in the 'production' GitHub Environment before running."
+            exit 1
+          fi
+      - name: Trigger deploy hook
+        env:
+          HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+        run: |
+          curl -fsSL -X POST "$HOOK_URL"
+          echo "Deploy hook accepted. Waiting for the host to pull the latest GHCR image."
+      - name: Wait for production health
+        env:
+          PROD_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROD_URL" ]; then
+            echo "::error::Set the PRODUCTION_URL environment variable (e.g. https://aarogya.example.com)."
+            exit 1
+          fi
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS "${PROD_URL%/}/api/health" -o /tmp/aarogya-health.json; then
+              cat /tmp/aarogya-health.json
+              ready=1
+              break
+            fi
+            echo "waiting for health ($i/60)…"
+            sleep 10
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error::Production did not become healthy within 10 minutes."
+            exit 1
+          fi
+      - name: Run authenticated smoke (demo mode if enabled)
+        env:
+          PROD_URL: ${{ vars.PRODUCTION_URL }}
+        run: node scripts/smoke.mjs "$PROD_URL"

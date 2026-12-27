@@ -1,0 +1,48 @@
+{
+  "name": "aarogya-os",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AarogyaOS \u2014 the calm, connected multi-role OPD workspace. NestJS API + Next.js web app.",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm --workspace @aarogya/api run dev",
+    "dev:web": "npm --workspace @aarogya/web run dev",
+    "build": "npm run build:api && npm run build:web",
+    "build:api": "npm --workspace @aarogya/api run build",
+    "build:web": "npm --workspace @aarogya/web run build",
+    "start": "concurrently -k -n api,web -c green,cyan \"npm run start:api\" \"npm run start:web\"",
+    "start:api": "npm --workspace @aarogya/api run start",
+    "start:web": "npm --workspace @aarogya/web run start",
+    "typecheck": "npm --workspace @aarogya/api run typecheck && npm --workspace @aarogya/web run typecheck",
+    "lint": "eslint .",
+    "test": "npm run test:api && npm run test:web",
+    "test:api": "npm --workspace @aarogya/api run test",
+    "test:web": "npm --workspace @aarogya/web run test",
+    "test:e2e": "playwright test",
+    "e2e:api": "tsx scripts/e2e-api.ts",
+    "db:reset": "npm --workspace @aarogya/api run db:reset",
+    "backup": "npm --workspace @aarogya/api run backup",
+    "create:admin": "npm --workspace @aarogya/api run create:admin",
+    "smoke": "node scripts/smoke.mjs",
+    "ci": "npm run lint && npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

@@ -1,0 +1,44 @@
+services:
+  aarogya:
+    build:
+      context: .
+    image: aarogya-os:local
+    init: true
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PORT: 8787
+      API_HOST: 0.0.0.0
+      DB_PATH: /app/data/aarogya.db
+      CLINIC_TZ: ${CLINIC_TZ:-Asia/Kolkata}
+      # Demo defaults make `docker compose up` immediately explorable.
+      # For a real clinic set SEED_DEMO=false, DEMO_MODE=false and ADMIN_*.
+      SEED_DEMO: ${SEED_DEMO:-true}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-}
+      CLINIC_NAME: ${CLINIC_NAME:-}
+      CLINIC_CITY: ${CLINIC_CITY:-}
+      CLINIC_ADDRESS: ${CLINIC_ADDRESS:-}
+      CLINIC_PHONE: ${CLINIC_PHONE:-}
+    volumes:
+      - aarogya-data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  aarogya-data:

@@ -1,0 +1,132 @@
+# AarogyaOS — Test strategy and TDD log
+
+**Test pyramid:** fast NestJS API integration tests form the core; small frontend logic tests protect shared formatting/route rules; a Playwright browser suite proves the cross-role human journey; manual browser + screenshot review covers visual and usability quality.
+
+**Final verified state (27 Dec 2026):**
+
+| Gate | Result |
+|---|---|
+| API integration tests (`npm run test:api`) | **32 passed** across 5 files |
+| Frontend tests (`npm run test:web`) | **12 passed** across 1 file |
+| Playwright E2E (`npm run test:e2e`) | **9 passed**, 0 skipped, 1 worker, ~31 s |
+| TypeScript (`npm run typecheck`) | passed (API + web) |
+| ESLint (`npm run lint`) | passed, 0 warnings |
+| Production build (`npm run build`) | passed — 14 Next routes, Nest `dist/main.js` |
+| Manual Chrome review | desktop 1440×1000, dark theme, 390×844 mobile — see [USABILITY-REVIEW.md](USABILITY-REVIEW.md) |
+
+All seeded patient data is synthetic. Tests never call paid or external services.
+
+---
+
+## 1. Tooling
+
+| Layer | Tool | Location |
+|---|---|---|
+| API integration | Vitest + Supertest; real Nest app via `makeWorld()` on an isolated in-memory `node:sqlite` DB | `apps/api/test/*.test.ts` |
+| Frontend logic | Vitest (node) for access/path rules, date/Qty/BMI formatting, audit-language helpers, lab result formatting | `apps/web/tests/logic.test.ts` |
+| Type safety | `tsc --noEmit` (API + web) | `npm run typecheck` |
+| Browser E2E | Playwright Chromium; fresh seeded `data/e2e.db`; API `:8787` and built Next `:3100` | `e2e/aarogya.spec.ts` |
+| Build | `tsc -p tsconfig.build.json` then `next build` (Turbopack) | `npm run build` |
+| Manual review | Chrome; 1440×1000 desktop, 390×844 mobile, light + dark | `docs/screenshots/` · [USABILITY-REVIEW.md](USABILITY-REVIEW.md) |
+
+Node **24.24.0** is required. The API test helper opens fresh SQLite per test, builds schema, seeds deterministic demo data for today's clinic date (Asia/Kolkata), and returns signed role agents through `loginAs(app, role)`. Tests use relative dates (`today`, `+1 day`), never hard-coded calendar dates.
+
+Useful commands:
+
+```bash
+npm run test:api          # 32 Nest API integration tests
+npm run test:web          # 12 frontend logic tests
+npm test                  # both
+npm run test:e2e          # needs `npm run build` first
+npm run ci                # lint → typecheck → test → build
+```
+
+## 2. Test-driven workflow actually used
+
+1. **Contract first.** Product/HLD/LLD/API shape and acceptance criteria were written before implementation. API tests were added as each domain module landed and kept green as the Express prototype was ported to NestJS.
+2. **Red → Green → Refactor.** For each module: write failing integration assertions, add schema/service/route, then tighten shared validators/mappers. After the NestJS port every API test was re-run against the real Nest app; the first green Nest run was **32/32**.
+3. **Frontend verification loop.** Frontend logic + access rules were split into pure modules and covered by Vitest; clinical UI was then exercised in a real browser. Visual and UX defects found by screenshots were fixed and locked by E2E assertions.
+4. **Full-journey regression.** One serial Playwright run starts from a clean DB and follows the story: reception → doctor → lab → doctor inbox → pharmacy/inventory → nurse → admin → theme/mobile. Tests are ordered because they are a real narrative (the lab result depends on the finalized visit).
+
+Test-first was strongest at the API/domain layer. Presentational polish was iterated through browser screenshots and E2E rather than pre-written CSS unit tests — a more useful feedback loop for visual quality.
+
+## 3. API integration matrix — 32 passing
+
+| File | # | Coverage |
+|---|---:|---|
+| `auth-rbac.test.ts` | 7 | health/config; email+password login + hardened cookie; logout invalidation; all demo roles; unauth/cross-role blocks; search restriction; JSON error envelope + security headers |
+| `patients-appointments.test.ts` | 8 | role-projected patient list; patient 360; reception never receives clinical arrays; registration with `A1-0001` code, age, duplicate phone + force; reception board has no clinical fields; 15-min slots, token allocation, conflicts, check-in/cancel; walk-ins + day-care session creation; validation edges |
+| `clinical-flow.test.ts` | 5 | doctor Today queue/flags/results/follow-ups; idempotent start-consult + assignment/state checks; complete draft save with BMI and invalid-draft rejection; atomic finalize → handoffs → completed appointment → locked record; prescription projection by role (nurse/pharmacist only) |
+| `closed-loops.test.ts` | 7 | lab ordered→collected→processing→released with doctor notification + locked result; lab/clinical route separation; transactional dispense + stock deduction; stock-short rollback + restock + retry; custom untracked medicine; nurse sees finalized plan, records vitals/observations, start→complete lock; invalid transition + cancelled session hidden |
+| `admin-notifications.test.ts` | 5 | founder aggregates + plan usage + no clinical records; staff listing & admin-only access; add/duplicate/role rules, deactivate/restore and session invalidation; own notifications/read/read-all; notification cap + limit validation |
+
+Coverage also includes: malformed JSON → `INVALID_JSON` 400, unknown API route 404, deactivated-user denial, password hashes never serialized, no-store auth responses, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
+
+## 4. Frontend logic matrix — 12 passing
+
+`apps/web/tests/logic.test.ts`:
+
+- every role maps to its own home; admin has zero clinical routes; each staff lane is allowed only where intended; all nav entries pass the role guard; exact-vs-prefix nav active logic;
+- date-only formatting without timezone drift; 12-hour slot labels; initials/short names; date arithmetic and follow-up language (Today/Tomorrow/Overdue); patient metadata + BMI null-safety; lab result unit de-duplication;
+- audit action labels, tone, icon mapping; metadata filtering (empty/null removed).
+
+## 5. Browser E2E journey — 9 passing
+
+Spec: `e2e/aarogya.spec.ts` (serial, one worker, viewport 1440×1000 except mobile test). Playwright `webServer` starts:
+
+1. `node scripts/e2e-api.ts` → deletes `data/e2e.db*` then spawns the **built** Nest entry `apps/api/dist/main.js` with `API_PORT=8787`, `DB_PATH=<repo>/data/e2e.db`, `SEED_DEMO=true`, `COOKIE_SECURE=false`.
+2. `next start -p 3100` (rewrites `/api` → `:8787`). `npm run build` must run before E2E.
+
+The nine tests:
+
+1. **Auth gate** — unauthenticated `/doctor` redirects to `/login`; all six demo tiles + brand hero visible.
+2. **Doctor — Sunita** — Today queue; previous-visit rail; complaint/duration/severity slider; 8 vitals + BMI; history/exam/reasoning notes; two diagnoses (primary + secondary); quick HbA1c investigation; quick Metformin with changed duration 14 / quantity 28; 3 lifestyle suggestions; 2-week follow-up; wait for Saved; **reload** and verify draft persisted; review modal prescription preview & no blockers; finalize → success; print-ready prescription page contains patient/doctor/medicine/test/advice/allergy.
+3. **Doctor — Devendra** — finalize a second consultation with diagnosis E11.5 + Paracetamol + advice + 1-week follow-up so the day-care nurse can read a real plan.
+4. **Lab + doctor inbox** — collect → process → enter 7.8 % / high / reference range / notes → release → completed row shows value; new doctor session sees “Lab result ready · Sunita Verma”, clicks it → deep links `/patients/pat-01?tab=labs` with active Labs tab + new record.
+5. **Pharmacy + inventory** — open Sunita Rx drawer, verify diagnosis + medicine → dispense 1 → removed from pending; Metformin stock **240 → 212** (28 dispensed); Azithromycin shows Low → restock +10 → 16 and Low removed.
+6. **Nurse** — Devendra's doctor plan visible (E11.5, Paracetamol, advice); enter systolic/diastolic/pulse/temp/SpO₂/weight + notes; Save; Start care; Complete care; fields disabled, “Care complete” banner.
+7. **Reception** — check in Ramesh → Waiting; cancel via confirmation modal → Cancelled; register **Asha E2E** (DOB 1992-04-10, O+, phone) → booking modal auto-opens with patient picked; select first doctor, slot 3:00 pm, check-in toggle true by default, reason → Confirm → toast token 08, board row shows Waiting/Token 08; patient list → Sunita profile shows **privacy note, no tabs**, and no diagnosis/medicine text.
+8. **Admin** — overview has Clinic Pro plan, 7-day chart, no clinical words; Team & access → add **Dr. Nisha E2E** (doctor, password) → pause access → restore; Audit trail filtered to Nisha shows added/paused/restored; navigating to `/patients` shows forbidden panel and zero patient rows.
+9. **Command palette + theme + mobile** — Ctrl+K search Sunita → patient profile; toggle dark theme → persists across reload; back to light; set viewport 390×844 → no horizontal overflow on doctor/patient list; mobile menu opens sidebar, navigation closes it; screenshot recorded.
+
+Screenshots: `docs/screenshots/20-doctor-today.png` … `34-patients-mobile.png` (fresh E2E run), plus `01`–`16` from the manual visual pass.
+
+## 6. Manual human-style review
+
+Performed in real Chrome against the production build; findings and fixes are in [USABILITY-REVIEW.md](USABILITY-REVIEW.md). Heuristics applied:
+
+- **5-second test:** what is this screen for and what do I do next?
+- **Click budget:** main task ≤3 clicks from role home; finalizing requires review + one confirm.
+- **Density:** white space balanced against OPD speed; no decorative card without a decision.
+- **Trust:** dates, doctor/staff names, allergy flags and finalized state never ambiguous.
+- **Visual defects:** overflow, clipped labels, low contrast, misaligned badges, layout collisions in light/dark/mobile.
+
+## 7. TDD / iteration log (actual failures → fixes)
+
+| # | Cycle | Red evidence / finding | Green / change | Verified by |
+|---|---|---|---|---|
+| 1 | Auth & sessions | Email/password login failed after Nest port because the session user query didn't select `password_hash` | added `u.password_hash` to the auth lookup; hardened cookie tests pass | `auth-rbac.test.ts` |
+| 2 | Error consistency | body-parser malformed JSON produced an uncontrolled 500 shape | `AllExceptionsFilter` maps parse errors to `400 INVALID_JSON` | auth-rbac error-envelope test |
+| 3 | Day-care transitions | skipping `scheduled → completed` returned 400 instead of conflict semantics | invalid status transitions return `409 INVALID_TRANSITION` | closed-loops nurse test |
+| 4 | CSS architecture | Visual review: admin membership `.plan-card` rules collided with consult plan columns, turning Advice/Exercise/Food dark & low contrast | renamed admin block to `membership-*` and its CSS | screenshot review + subsequent E2E |
+| 5 | Doctor overview consistency | Stat card said 9 results ready while the list returned 6 (API sliced list but counted all) | `stats.resultsReady = resultsReady.length` | API tests remain green; visual count consistent |
+| 6 | Lab display | Result rows duplicated units when the seeded value already included them (“TSH 2.6 µIU/mL µIU/mL”) | added `formatLabResult()` guard + unit tests; applied in lab page and patient profile/labs timeline | 12 web tests + screenshot |
+| 7 | E2E boot | Playwright API webserver imported TS main via `tsx`; root tsconfig lacks experimental decorators → transform failing on controller decorators | `scripts/e2e-api.ts` now spawns built `apps/api/dist/main.js`; `npm run build` is a documented prerequisite | E2E run 1 started |
+| 8 | E2E locator hygiene | `getByLabel('Search inventory')` matched both the labelled search **region** and the text box (strict-mode violation) | query `getByRole('textbox', { name: 'Search inventory' })` | 4 passed → continued |
+| 9 | E2E copy assertion | Expected privacy copy “Clinical notes, diagnoses and prescriptions stay…” but UI's real reception copy is “Clinical notes are restricted to the treating team.” | asserted the real user-visible copy | 7 passed → continued |
+| 10 | Screenshot + drawer timing | Full-page shots captured sticky sidebar mid-scroll; mobile screenshot taken during the 260 ms drawer-close transition | `snap()` scrolls to top + waits; mobile test waits for `.sidebar.is-open` to disappear before capture | all **9 passed (30.6 s)** |
+| 11 | Post-build hygiene | ESLint 3 errors because disable comments referenced an unloaded `react-hooks/exhaustive-deps` rule; 40 unused-import warnings | removed the directives and dead imports/types; tightened lazy tabs props | lint 0 warnings, typecheck clean |
+
+> The API module work was contract/test-first; items 4–10 were found by the deliberate visual/E2E verification loop after the first green build. They are recorded here rather than presented as pure red-phase work.
+
+## 8. Exit criteria
+
+- [x] API integration: **32/32**, 0 skipped.
+- [x] Frontend logic: **12/12**, 0 skipped.
+- [x] Browser E2E: **9/9**, 0 skipped, fresh DB.
+- [x] `npm run build`, `npm run typecheck`, `npm run lint` clean.
+- [x] Desktop screenshots, dark theme and 390px mobile overflow check.
+- [x] README, HLD, LLD, operations/CI docs updated to the NestJS + Next.js code.
+- [ ] Remote live URL: requires a hosting account/secret not available in this environment. CI publishes the deployable image and ships an optional deploy workflow; the working local production demo is on `http://127.0.0.1:3000`.
+
+**Deliberately deferred (not claimed):** load/soak testing, formal WCAG/VPAT audit, penetration test, multi-clinic tenant switching, real SMS/WhatsApp delivery, offline-first conflict resolution, and native store apps. These are roadmap items, not present-day claims.

@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+      - name: Package source release
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          git archive --format=tar.gz --prefix="aarogyaos-${tag}/" -o "aarogyaos-${tag}.tar.gz" HEAD
+          sha256sum "aarogyaos-${tag}.tar.gz" > "aarogyaos-${tag}.tar.gz.sha256"
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            aarogyaos-${{ github.ref_name }}.tar.gz
+            aarogyaos-${{ github.ref_name }}.tar.gz.sha256
