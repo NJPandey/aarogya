@@ -11,8 +11,8 @@
 |---|---|
 | Local production build | **Running and verified** — `http://127.0.0.1:3000` (Next + Nest, seeded demo DB) |
 | Server typecheck / lint / unit + API tests / browser E2E | **Green** — 32 API + 12 web + 9 Playwright tests |
-| Source repo + GitHub Actions | Created on `main`; see the Actions tab of the repository |
-| GHCR container image | Built and smoke-tested by the `ci-cd.yml` job on `main` |
+| Source repo + GitHub Actions | Private [NJPandey/anjani-workspace](https://github.com/NJPandey/anjani-workspace); CI run [52066452218](https://github.com/NJPandey/anjani-workspace/actions/runs/52066452218) — all **8/8 jobs green** |
+| GHCR container image | `ghcr.io/njpandey/anjani-workspace:latest` + `:<git-sha>`; built and container-smoke-tested in the **8/8 green** CI run above |
 | Public live URL | **Not provisioned.** No cloud/hosting account credentials were available in this environment. The optional deploy workflow is ready and fails loudly until `DEPLOY_HOOK_URL` + `PRODUCTION_URL` are set. |
 
 This is deliberately honest: a workflow cannot conjure a host account. Everything

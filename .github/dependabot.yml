@@ -6,6 +6,11 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # TypeScript 7 is not yet compatible with the pinned typescript-eslint 8
+      # toolchain; take TS majors deliberately with a full toolchain upgrade.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
       npm-dependencies:
         patterns: ['*']
@@ -18,3 +23,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Node 24 LTS is the verified runtime; evaluate future major LTS releases
+      # deliberately (base image, npm, sqlite support, CI).
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
