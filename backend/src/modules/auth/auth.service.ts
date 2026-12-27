@@ -74,11 +74,23 @@ export class AuthService {
 
   getConfig() {
     const clinic = this.db.prepare('SELECT name, city FROM clinics ORDER BY rowid LIMIT 1').get() as any;
+    const present = new Set(
+      (
+        this.db
+          .prepare(
+            `SELECT DISTINCT role FROM users WHERE is_active = 1
+             AND clinic_id = (SELECT id FROM clinics ORDER BY rowid LIMIT 1)`,
+          )
+          .all() as Array<{ role: string }>
+      ).map((row) => row.role),
+    );
     return {
       demoMode: this.config.demoMode,
       clinicName: clinic?.name ?? 'AarogyaOS',
       tagline: 'The calm OPD workspace',
-      demoRoles: this.config.demoMode ? DEMO_ROLES : [],
+      // Upgrade-safe: an old local DB has no new assistant/patient demo account
+      // yet, so don't advertise a tile that would 404. Fresh seeds show all 8.
+      demoRoles: this.config.demoMode ? DEMO_ROLES.filter((role) => present.has(role.role)) : [],
     };
   }
 

@@ -6,7 +6,7 @@ import path from 'node:path';
  * the SQLite file and backups always live in the same repo-level folders.
  */
 export function repoRoot(): string {
-  return path.resolve(__dirname, '../../../..');
+  return path.resolve(__dirname, '../../..');
 }
 
 export function defaultDbPath(env: NodeJS.ProcessEnv = process.env): string {

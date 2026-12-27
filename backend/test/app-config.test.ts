@@ -52,5 +52,7 @@ describe('typed startup configuration (config layer)', () => {
     const custom = path.resolve('/tmp/aarogya-config-test.db');
     expect(loadRuntimeConfig({ DB_PATH: custom }).dbPath).toBe(custom);
     expect(path.isAbsolute(loadRuntimeConfig({}).dbPath)).toBe(true);
+    // Default must resolve to this repo's data/ folder (workspace cwd is backend/).
+    expect(loadRuntimeConfig({}).dbPath).toBe(path.resolve(process.cwd(), '..', 'data', 'aarogya.db'));
   });
 });

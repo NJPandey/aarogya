@@ -56,6 +56,16 @@ package versions stay aligned.
   local API router mirrors all 41 paths / 48 operations, including new modules.
 - App version aligned to **1.3.0** (root/backend/frontend/APP_VERSION).
 
+
+
+### Fixed
+
+- Corrected `repoRoot()` off-by-one path resolution so default DB, backup and
+  `.env` locations resolve inside this repository instead of the workspace
+  parent; locked by an app-config assertion.
+- Login config now shows only demo-role tiles that have an active account, so
+  a migrated 1.2 demo database does not advertise newly seeded assistant or
+  patient tiles until those accounts exist (fresh seeds still show all 8).
 ### Migration notes
 
 - Existing local SQLite DBs are upgraded on `openDb` (schema_version 2);
