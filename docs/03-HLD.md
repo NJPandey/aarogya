@@ -9,8 +9,8 @@
 
 AarogyaOS is a **modular monolith delivered as two cooperating Node.js processes** in one repository:
 
-- **`apps/api` — NestJS 12** (TypeScript, Express adapter) with feature modules, controllers, services, guards, a global exception filter and an embedded SQLite database via Node's built-in `node:sqlite`.
-- **`apps/web` — Next.js 16 App Router** (React 19 + TypeScript). Server components own route shells and dynamic params; client components own clinical workflows. Next.js rewrites `/api/*` to the NestJS service, so browsers use one origin.
+- **`backend` — NestJS 12** (TypeScript, Express adapter) with feature modules, controllers, services, guards, a global exception filter and an embedded SQLite database via Node's built-in `node:sqlite`.
+- **`frontend` — Next.js 16 App Router** (React 19 + TypeScript). Server components own route shells and dynamic params; client components own clinical workflows. Next.js rewrites `/api/*` to the NestJS service, so browsers use one origin.
 
 This is deliberately chosen over microservices and a separate mobile backend:
 
@@ -23,7 +23,7 @@ This is deliberately chosen over microservices and a separate mobile backend:
 
 | Layer | Choice | Why |
 |---|---|---|
-| Package manager | npm workspaces (`apps/api`, `apps/web`) | zero extra tooling, one lockfile, simple CI |
+| Package manager | npm workspaces (`backend`, `frontend`) | zero extra tooling, one lockfile, simple CI |
 | API runtime | Node.js 24 LTS (engines ≥22.5) | `node:sqlite` built in, no native build step; CI uses Node 24 |
 | API framework | NestJS 12 + `@nestjs/platform-express` | explicit modules/DI/guards; Spring Boot-like developer ergonomics |
 | Database | SQLite (WAL, foreign keys, `busy_timeout`) | free, local-first, transactional, single-file backups |
@@ -41,11 +41,11 @@ flowchart LR
         UI["Next.js App Router UI<br/>React 19 · TanStack Query · CSS tokens"]
     end
 
-    subgraph WebTier["apps/web — Node.js :3000"]
+    subgraph WebTier["frontend — Node.js :3000"]
         NEXT["Next.js server<br/>RSC shells · static assets<br/>/api/* rewrite"]
     end
 
-    subgraph ApiTier["apps/api — NestJS :8787"]
+    subgraph ApiTier["backend — NestJS :8787"]
         GUARDS["Global guards<br/>AuthGuard · RolesGuard"]
         CTRL["Controllers<br/>/api/auth · /api/patients · /api/appointments<br/>/api/doctor · /api/visits · /api/lab · /api/pharmacy<br/>/api/nurse · /api/admin · /api/notifications"]
         SVC["Feature services<br/>Auth · Patients · Appointments · Doctor · Visits<br/>Lab · Pharmacy · Care · Admin · Notifications"]
@@ -79,7 +79,7 @@ flowchart LR
 | Mode | Web | API + DB | Command |
 |---|---|---|---|
 | Development | Next dev `:3000` | `tsx watch` Nest source `:8787` | `npm run dev` |
-| Local production / demo | `next start -p 3000` | compiled `node apps/api/dist/main.js :8787` | `npm run build && npm start` |
+| Local production / demo | `next start -p 3000` | compiled `node backend/dist/main.js :8787` | `npm run build && npm start` |
 | E2E | `next start -p 3100` | built API `:8787`, fresh `data/e2e.db` | `npm run test:e2e` |
 | Container | next start in same image | Node dist in same image, SQLite on `/app/data` volume | `docker compose up --build` |
 | Free/basic VPS | reverse proxy Caddy/Nginx → `:3000` | API bound to loopback `:8787` | systemd / Docker |
@@ -106,12 +106,12 @@ In production, place Caddy/Nginx in front of `:3000` for HTTPS and set `COOKIE_S
 | `AdminModule` | `AdminController` | `AdminService` | aggregates, team management, audit viewer (no clinical data) |
 | `NotificationsModule` | `NotificationsController` | `NotificationsService` | own notifications, read/read-all |
 
-Cross-cutting code lives in `apps/api/src/shared/`: `types.ts`, `auth.ts` (password/session primitives), `guards.ts` (AuthGuard, RolesGuard, filter, decorators), `validation.ts`, `errors.ts`, `domain.ts` (mappers/projections/audit/notifications), `visit-payload.ts` (draft validation + child-table persistence). Database schema/seed live in `apps/api/src/database/`.
+Cross-cutting code lives in `backend/src/shared/`: `types.ts`, `auth.ts` (password/session primitives), `guards.ts` (AuthGuard, RolesGuard, filter, decorators), `validation.ts`, `errors.ts`, `domain.ts` (mappers/projections/audit/notifications), `visit-payload.ts` (draft validation + child-table persistence). Database schema/seed live in `backend/src/database/`.
 
 ### Frontend map (App Router)
 
 ```
-apps/web/src/app/
+frontend/src/app/
   layout.tsx                 root layout, fonts, metadata, theme bootstrap
   page.tsx                   role redirect / splash
   login/page.tsx             sign-in + demo role tiles
@@ -252,9 +252,9 @@ Client `canAccessPath` mirrors this map to show a calm forbidden panel; the API 
 
 ## 8. Deployment, CI/CD and operations
 
-- **This repo:** npm workspaces. `npm run ci` = lint → typecheck → tests → build. Tests: 32 Nest API integration tests + 12 frontend logic tests (unit) + 9 Playwright browser tests across all six roles. Coverage of critical API paths is in [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md).
+- **This repo:** npm workspaces `backend/` + `frontend/` (release **1.1.0**). `npm run ci` = lint → typecheck → tests → build. Tests: **42** backend (32 integration + 7 domain unit + 3 OpenAPI contract), **28** frontend (12 logic + 16 React Testing Library component/UI) and **9** Playwright browser tests across all six roles. V8 coverage thresholds: 70% statements, 60% branches, 70% functions, 70% lines. Full matrix in [05-TEST-STRATEGY.md](05-TEST-STRATEGY.md).
 - **Docker:** multi-stage build with three targets; runtime image runs the compiled Nest API and Next server with `node:24-slim`, SQLite volume at `/app/data`, health check on `/api/health` via port 3000; `pages-artifact` copies the static Pages tour only.
-- **GitHub Actions** (`.github/workflows/ci-cd.yml`, modelled on Spendwise CI/CD): 10 jobs — lint, typecheck, dependency/security checks, API tests, web tests, full build + Pages bundle, Playwright E2E, then on `main`: GHCR image push with container smoke, **GitHub Pages deploy** (`deploy-pages@v5`) of the Docker-built static tour, and a live Pages smoke curl. Pages is a static product tour because it cannot run the Node/SQLite server; the runnable image goes to `ghcr.io/<owner>/<repo>`. An optional deploy workflow triggers a configurable host hook for the full-stack app; the release workflow packages tagged builds.
+- **GitHub Actions** (`.github/workflows/ci-cd.yml`, modelled on Spendwise CI/CD): 10 jobs — lint, typecheck, dependency/security checks, backend unit/integration tests with coverage, frontend logic + RTL component tests with coverage, full build + Pages bundle, Playwright E2E, then on `main`: GHCR image push with container smoke, **GitHub Pages deploy** (`deploy-pages@v5`) of the Docker-built static tour, and a live Pages smoke curl. Pages is a static product tour because it cannot run the Node/SQLite server; the runnable image goes to `ghcr.io/<owner>/<repo>`. Swagger/OpenAPI 3.1 is served at `/api/docs` and `/api/openapi.json`. An optional deploy workflow triggers a configurable host hook for the full-stack app; the release workflow packages tagged builds and tags must match the aligned package version.
 - **Local demo:** `npm run build && npm start` → web `http://127.0.0.1:3000`; login page demo tiles or seeded email/password (`Aarogya@2026`). 
 - **Data ops:** `npm run db:reset` (removes and reseeds demo DB via `VACUUM`-safe reset) and `npm run backup` (SQLite `VACUUM INTO backups/aarogya-<timestamp>.db`). Document daily cron/backup retention and off-host copy for production.
 - **Observability:** `/api/health`; Nest startup route table logs; request bodies/passwords are never logged; `audit_logs` is the clinic-side activity ledger; external telemetry is intentionally absent.

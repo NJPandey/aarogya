@@ -8,8 +8,8 @@ data
 backups
 docs
 e2e
-apps/api/test
-apps/web/tests
+backend/test
+frontend/tests
 test-results
 playwright-report
 blob-report

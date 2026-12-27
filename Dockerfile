@@ -5,8 +5,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # Install exact dependencies first for a cache-friendly layer.
 COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/
-COPY apps/web/package.json apps/web/
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
 RUN npm ci
 
 COPY . .
@@ -31,14 +31,14 @@ ENV NODE_ENV=production \
 
 # Only production dependencies are needed at runtime (Next, Nest, React, fonts, lucide).
 COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/
-COPY apps/web/package.json apps/web/
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY --from=build --chown=node:node /app/apps/api/dist ./apps/api/dist
-COPY --from=build --chown=node:node /app/apps/web/.next ./apps/web/.next
-COPY --from=build --chown=node:node /app/apps/web/public ./apps/web/public
-COPY --from=build --chown=node:node /app/apps/web/next.config.mjs ./apps/web/next.config.mjs
+COPY --from=build --chown=node:node /app/backend/dist ./backend/dist
+COPY --from=build --chown=node:node /app/frontend/.next ./frontend/.next
+COPY --from=build --chown=node:node /app/frontend/public ./frontend/public
+COPY --from=build --chown=node:node /app/frontend/next.config.mjs ./frontend/next.config.mjs
 COPY --from=build --chown=node:node /app/scripts ./scripts
 RUN mkdir -p /app/data && chown -R node:node /app/data
 

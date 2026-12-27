@@ -27,7 +27,7 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: 'npm --workspace @aarogya/web run start:e2e',
+      command: 'npm --workspace frontend run start:e2e',
       url: 'http://127.0.0.1:3100/login',
       reuseExistingServer: false,
       timeout: 120_000,

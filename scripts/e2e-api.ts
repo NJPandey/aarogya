@@ -11,7 +11,7 @@ for (const suffix of ['', '-wal', '-shm']) {
 
 // The compiled NestJS entry is used so Playwright never depends on tsx's
 // decorator transform for the API sources. `npm run build:api` precedes E2E.
-const child = spawn(process.execPath, ['apps/api/dist/main.js'], {
+const child = spawn(process.execPath, ['backend/dist/main.js'], {
   cwd: path.resolve('.'),
   stdio: 'inherit',
   env: {

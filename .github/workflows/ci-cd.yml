@@ -67,7 +67,7 @@ jobs:
           echo "No tracked secret/database files found."
 
   api-tests:
-    name: 4. NestJS API Integration Tests
+    name: 4. NestJS API Unit + Integration Tests (coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -76,10 +76,17 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --no-audit
-      - run: npm run test:api
+      - run: npm run test:api:coverage
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-coverage
+          path: backend/coverage
+          retention-days: 14
+          if-no-files-found: ignore
 
   web-tests:
-    name: 5. Frontend Logic Tests
+    name: 5. Frontend Logic + React UI Tests (RTL, coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -88,7 +95,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --no-audit
-      - run: npm run test:web
+      - run: npm run test:web:coverage
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+          retention-days: 14
+          if-no-files-found: ignore
 
   build:
     name: 6. Production Build (NestJS + Next.js + Pages bundle)
@@ -101,9 +115,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --no-audit
+      - run: npm run version:check
       - run: npm run build
       - name: Package build artifact (tarball preserves .next and paths)
-        run: tar -czf fullstack-build.tar.gz apps/api/dist apps/web/.next apps/web/public
+        run: tar -czf fullstack-build.tar.gz backend/dist frontend/.next frontend/public
       - uses: actions/upload-artifact@v7
         with:
           name: fullstack-build

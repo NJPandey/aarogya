@@ -1,13 +1,14 @@
 # AarogyaOS — Test strategy and TDD log
 
-**Test pyramid:** fast NestJS API integration tests form the core; small frontend logic tests protect shared formatting/route rules; a Playwright browser suite proves the cross-role human journey; manual browser + screenshot review covers visual and usability quality.
+**Test pyramid:** fast NestJS domain/unit tests and API integration tests form the core; React Testing Library component/UI tests protect shared controls, login and the printable record; frontend logic tests cover formatting/route rules; a Playwright browser suite proves the cross-role human journey; manual browser + screenshot review covers visual and usability quality.
 
 **Final verified state (27 Dec 2026):**
 
 | Gate | Result |
 |---|---|
-| API integration tests (`npm run test:api`) | **32 passed** across 5 files |
-| Frontend tests (`npm run test:web`) | **12 passed** across 1 file |
+| Backend tests (`npm run test:api`) | **42 passed** across 7 files — 32 API integration, 7 domain unit, 3 OpenAPI contract |
+| Frontend tests (`npm run test:web`) | **28 passed** across 4 files — 16 React Testing Library component/UI + 12 logic |
+| Coverage (`npm run test:api:coverage` · `test:web:coverage`) | backend **92.9% statements / 79.2% branches / 98.5% functions / 94.7% lines**; frontend **73.8% / 69.0% / 85.2% / 80.2%** (V8, enforced thresholds) |
 | Playwright E2E (`npm run test:e2e`) | **9 passed**, 0 skipped, 1 worker, ~41 s (extended after live-browser audit) |
 | TypeScript (`npm run typecheck`) | passed (API + web) |
 | ESLint (`npm run lint`) | passed, 0 warnings |
@@ -22,8 +23,9 @@ All seeded patient data is synthetic. Tests never call paid or external services
 
 | Layer | Tool | Location |
 |---|---|---|
-| API integration | Vitest + Supertest; real Nest app via `makeWorld()` on an isolated in-memory `node:sqlite` DB | `apps/api/test/*.test.ts` |
-| Frontend logic | Vitest (node) for access/path rules, date/Qty/BMI formatting, audit-language helpers, lab result formatting | `apps/web/tests/logic.test.ts` |
+| Backend unit + integration + contract | Vitest + Supertest; pure helpers, real Nest app via `makeWorld()` on an isolated in-memory `node:sqlite` DB, generated OpenAPI 3.1 | `backend/test/*.test.ts` |
+| Frontend logic | Vitest for access/path rules, date/Qty/BMI formatting, audit-language helpers, lab result formatting | `frontend/tests/logic.test.ts` |
+| Frontend component/UI | Vitest + jsdom + React Testing Library + `@testing-library/jest-dom` | `frontend/tests/{ui,login,prescription-sheet}.test.tsx` |
 | Type safety | `tsc --noEmit` (API + web) | `npm run typecheck` |
 | Browser E2E | Playwright Chromium; fresh seeded `data/e2e.db`; API `:8787` and built Next `:3100` | `e2e/aarogya.spec.ts` |
 | Build | `tsc -p tsconfig.build.json` then `next build` (Turbopack) | `npm run build` |
@@ -34,23 +36,25 @@ Node **24.24.0** is required. The API test helper opens fresh SQLite per test, b
 Useful commands:
 
 ```bash
-npm run test:api          # 32 Nest API integration tests
-npm run test:web          # 12 frontend logic tests
+npm run test:api          # 42 backend tests (integration + unit + OpenAPI)
+npm run test:web          # 28 frontend tests (logic + RTL component/UI)
 npm test                  # both
+npm run test:api:coverage # V8 coverage with thresholds (backend)
+npm run test:web:coverage # V8 coverage with thresholds (frontend)
 npm run test:e2e          # needs `npm run build` first
-npm run ci                # lint → typecheck → test → build
+npm run ci                # lint → typecheck → coverage tests → build
 ```
 
 ## 2. Test-driven workflow actually used
 
 1. **Contract first.** Product/HLD/LLD/API shape and acceptance criteria were written before implementation. API tests were added as each domain module landed and kept green as the Express prototype was ported to NestJS.
 2. **Red → Green → Refactor.** For each module: write failing integration assertions, add schema/service/route, then tighten shared validators/mappers. After the NestJS port every API test was re-run against the real Nest app; the first green Nest run was **32/32**.
-3. **Frontend verification loop.** Frontend logic + access rules were split into pure modules and covered by Vitest; clinical UI was then exercised in a real browser. Visual and UX defects found by screenshots were fixed and locked by E2E assertions.
+3. **Frontend verification loop.** Frontend logic + access rules were split into pure modules and covered by Vitest; after the 1.1.0 module split, React Testing Library + jsdom tests were added for the shared UI primitives, login page and printable prescription sheet. Clinical UI was then exercised in a real browser. Visual and UX defects found by screenshots were fixed and locked by E2E assertions.
 4. **Full-journey regression.** One serial Playwright run starts from a clean DB and follows the story: reception → doctor → lab → doctor inbox → pharmacy/inventory → nurse → admin → theme/mobile. Tests are ordered because they are a real narrative (the lab result depends on the finalized visit).
 
-Test-first was strongest at the API/domain layer. Presentational polish was iterated through browser screenshots and E2E rather than pre-written CSS unit tests — a more useful feedback loop for visual quality.
+Test-first was strongest at the API/domain layer. Presentational polish was iterated through browser screenshots and E2E rather than pre-written CSS snapshots; after the 1.1.0 module split, the shared UI, login and printable record are now locked by 16 React Testing Library component tests too.
 
-## 3. API integration matrix — 32 passing
+## 3. Backend test matrix — 42 passing
 
 | File | # | Coverage |
 |---|---:|---|
@@ -62,19 +66,44 @@ Test-first was strongest at the API/domain layer. Presentational polish was iter
 
 Coverage also includes: malformed JSON → `INVALID_JSON` 400, unknown API route 404, deactivated-user denial, password hashes never serialized, no-store auth responses, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
 
+Additional backend files:
+
+| File | # | Coverage |
+|---|---:|---|
+| `openapi.test.ts` | 3 | OpenAPI 3.1 version/title/tags/security scheme; DTO refs and parameters; Swagger UI + YAML routes; protected paths still return 401 |
+| `unit-validation.test.ts` | 7 | Indian phone normalisation, email/slot edge cases, date/leap-year/birthday helpers, Validator issue collection, draft-vs-finalize payload boundaries, severity ranges and duplicate diagnoses |
+
+The 32 integration tests remain the behavioural core; the 7 domain tests and 3 contract tests add fast unit feedback and lock Swagger to the real routes.
+
 ## 4. Frontend logic matrix — 12 passing
 
-`apps/web/tests/logic.test.ts`:
+`frontend/tests/logic.test.ts`:
 
 - every role maps to its own home; admin has zero clinical routes; each staff lane is allowed only where intended; all nav entries pass the role guard; exact-vs-prefix nav active logic;
 - date-only formatting without timezone drift; 12-hour slot labels; initials/short names; date arithmetic and follow-up language (Today/Tomorrow/Overdue); patient metadata + BMI null-safety; lab result unit de-duplication;
 - audit action labels, tone, icon mapping; metadata filtering (empty/null removed).
 
+### 4.1 Frontend component/UI matrix — 16 passing
+
+Setup: `frontend/tests/setup.ts` (`@testing-library/jest-dom/vitest` + RTL cleanup),
+Vitest `jsdom` environment, `@` alias to `frontend/src`.
+
+| File | # | What it locks |
+|---|---:|---|
+| `ui.test.tsx` | 8 | Toggle switch semantics + disabled safety; Segmented pressed state + counts; StatusBadge status→label mapping; Modal labelled dialog, Esc/overlay/close, scroll lock; Drawer close; EmptyState/ErrorState retry; Banner roles; PageHeader/StatCard/LoadingBlock |
+| `login.test.tsx` | 6 | Brand/login form, demo tile rendering from `/auth/config`, demo login → role home, email/password submit + friendly 401 error, password reveal, theme persistence, already-signed-in redirect, demo-mode off hides tiles |
+| `prescription-sheet.test.tsx` | 2 | Complete finalized printable record (clinic, patient, diagnosis, vitals, meds, labs, plan, follow-up, signature), draft disclosure and graceful empty states |
+
+Frontend coverage includes `src/lib/{format,access,audit}.ts`,
+`src/components/{ui,prescription-sheet}.tsx` and `src/app/login/page.tsx`.
+Thresholds: **70% statements, 60% branches, 70% functions, 70% lines** —
+enforced in both local `test:web:coverage` and CI.
+
 ## 5. Browser E2E journey — 9 passing
 
 Spec: `e2e/aarogya.spec.ts` (serial, one worker, viewport 1440×1000 except mobile test). Playwright `webServer` starts:
 
-1. `node scripts/e2e-api.ts` → deletes `data/e2e.db*` then spawns the **built** Nest entry `apps/api/dist/main.js` with `API_PORT=8787`, `DB_PATH=<repo>/data/e2e.db`, `SEED_DEMO=true`, `COOKIE_SECURE=false`.
+1. `node scripts/e2e-api.ts` → deletes `data/e2e.db*` then spawns the **built** Nest entry `backend/dist/main.js` with `API_PORT=8787`, `DB_PATH=<repo>/data/e2e.db`, `SEED_DEMO=true`, `COOKIE_SECURE=false`.
 2. `next start -p 3100` (rewrites `/api` → `:8787`). `npm run build` must run before E2E.
 
 The nine tests:
@@ -111,7 +140,7 @@ Performed in real Chrome against the production build; findings and fixes are in
 | 4 | CSS architecture | Visual review: admin membership `.plan-card` rules collided with consult plan columns, turning Advice/Exercise/Food dark & low contrast | renamed admin block to `membership-*` and its CSS | screenshot review + subsequent E2E |
 | 5 | Doctor overview consistency | Stat card said 9 results ready while the list returned 6 (API sliced list but counted all) | `stats.resultsReady = resultsReady.length` | API tests remain green; visual count consistent |
 | 6 | Lab display | Result rows duplicated units when the seeded value already included them (“TSH 2.6 µIU/mL µIU/mL”) | added `formatLabResult()` guard + unit tests; applied in lab page and patient profile/labs timeline | 12 web tests + screenshot |
-| 7 | E2E boot | Playwright API webserver imported TS main via `tsx`; root tsconfig lacks experimental decorators → transform failing on controller decorators | `scripts/e2e-api.ts` now spawns built `apps/api/dist/main.js`; `npm run build` is a documented prerequisite | E2E run 1 started |
+| 7 | E2E boot | Playwright API webserver imported TS main via `tsx`; root tsconfig lacks experimental decorators → transform failing on controller decorators | `scripts/e2e-api.ts` now spawns built `backend/dist/main.js`; `npm run build` is a documented prerequisite | E2E run 1 started |
 | 8 | E2E locator hygiene | `getByLabel('Search inventory')` matched both the labelled search **region** and the text box (strict-mode violation) | query `getByRole('textbox', { name: 'Search inventory' })` | 4 passed → continued |
 | 9 | E2E copy assertion | Expected privacy copy “Clinical notes, diagnoses and prescriptions stay…” but UI's real reception copy is “Clinical notes are restricted to the treating team.” | asserted the real user-visible copy | 7 passed → continued |
 | 10 | Screenshot + drawer timing | Full-page shots captured sticky sidebar mid-scroll; mobile screenshot taken during the 260 ms drawer-close transition | `snap()` scrolls to top + waits; mobile test waits for `.sidebar.is-open` to disappear before capture | all **9 passed (30.6 s)** |
@@ -124,12 +153,14 @@ Performed in real Chrome against the production build; findings and fixes are in
 
 ## 8. Exit criteria
 
-- [x] API integration: **32/32**, 0 skipped.
-- [x] Frontend logic: **12/12**, 0 skipped.
+- [x] Backend: **42/42** (32 integration + 7 unit + 3 OpenAPI), 0 skipped.
+- [x] Frontend: **28/28** (16 RTL component/UI + 12 logic), 0 skipped.
+- [x] V8 coverage thresholds pass for backend and frontend; CI uploads coverage artifacts.
 - [x] Browser E2E: **9/9**, 0 skipped, fresh DB.
 - [x] `npm run build`, `npm run typecheck`, `npm run lint` clean.
 - [x] Desktop screenshots, dark theme and 390px mobile overflow check.
 - [x] README, HLD, LLD, operations/CI docs updated to the NestJS + Next.js code.
-- [ ] Remote live URL: requires a hosting account/secret not available in this environment. CI publishes the deployable image and ships an optional deploy workflow; the working local production demo is on `http://127.0.0.1:3000`.
+- [x] GitHub Pages static product tour live at https://njpandey.github.io/aarogya/ (built via Docker, deployed + smoke-tested by CI).
+- [ ] Full-stack public URL: requires a container host account/secret not available in this environment. CI publishes the deployable GHCR image and ships an optional deploy workflow; the working local production demo is on `http://127.0.0.1:3000`.
 
 **Deliberately deferred (not claimed):** load/soak testing, formal WCAG/VPAT audit, penetration test, multi-clinic tenant switching, real SMS/WhatsApp delivery, offline-first conflict resolution, and native store apps. These are roadmap items, not present-day claims.

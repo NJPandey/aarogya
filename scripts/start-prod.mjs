@@ -13,13 +13,13 @@ const webPort = process.env.PORT || '3000';
 const env = { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' };
 
 const children = [
-  spawn(process.execPath, [path.join(root, 'apps/api/dist/main.js')], {
+  spawn(process.execPath, [path.join(root, 'backend/dist/main.js')], {
     cwd: root,
     env,
     stdio: 'inherit',
   }),
   spawn(process.execPath, [nextBin, 'start', '-p', webPort, '-H', '0.0.0.0'], {
-    cwd: path.join(root, 'apps/web'),
+    cwd: path.join(root, 'frontend'),
     env,
     stdio: 'inherit',
   }),

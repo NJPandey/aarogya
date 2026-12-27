@@ -6,9 +6,11 @@ then re-test all roles again.
 
 **Result:** all six roles were exercised in the live app (visible Chrome window +
 scripted Chrome for edge cases). **Three functional defects were found and
-fixed**, each with an API/E2E regression. After the fixes the full suite is
-green again (32 API, 12 web, 9 Playwright). Local production server was
-restarted with the fixed build and the demo DB reseeded.
+fixed**, each with an API/E2E regression. After the fixes the full suite was
+green again (32 API, 12 web, 9 Playwright at audit time). Local production
+server was restarted with the fixed build and the demo DB reseeded. The later
+1.1.0 backend/frontend split and added unit/RTL/OpenAPI tests grew the suite to
+42 backend + 28 frontend tests without removing any of these 9 E2E regressions.
 
 ---
 
@@ -142,7 +144,7 @@ search. Same after clicking the backdrop. The query was cleared only inside
 `go()` on successful navigation.
 
 **Fix:** `CommandPalette` now resets `q` and `selected` when `open` becomes false
-([`app-shell.tsx`](../apps/web/src/components/app-shell.tsx)). Successful
+([`app-shell.tsx`](../frontend/src/components/app-shell.tsx)). Successful
 navigation still clears via `go()`.
 
 **Regression:** E2E step 9 opens the palette, types a no-match query, presses
@@ -159,7 +161,7 @@ The header switches to **“Couldn’t save · Retry”** and the action bar to
 `.strength`, `.dose`, `.frequency`. The blank row defaults are valid for
 quantity/duration but those text fields were required even in draft parsing.
 
-**Fix:** [`visit-payload.ts`](../apps/api/src/shared/visit-payload.ts) now treats
+**Fix:** [`visit-payload.ts`](../backend/src/shared/visit-payload.ts) now treats
 medicine text fields as optional with min 0 **while `finalize` is false** so an
 in-progress row can be autosaved. With `finalize: true`, tight rules return:
 drug name min 2, strength/dose/frequency min 1. DB has no `CHECK` against empty
@@ -196,7 +198,7 @@ waits for Saved, and finalizes normally.
 
 ## 4. Re-test after fixes
 
-| Gate | Result |
+| Gate (at audit time, before the 1.1.0 split) | Result |
 |---|---|
 | `npm run typecheck` | pass (API + web) |
 | `npm run lint` | pass, 0 errors / 0 warnings |

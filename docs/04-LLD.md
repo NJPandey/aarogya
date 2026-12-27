@@ -1,6 +1,6 @@
 # AarogyaOS — Low-Level Design (LLD)
 
-**Version:** 1.1 (NestJS + Next.js delivery) · **Implements:** [PRD](01-PRD.md) / [HLD](03-HLD.md)
+**Version:** 1.1.0 (NestJS + Next.js backend/frontend delivery) · **Implements:** [PRD](01-PRD.md) / [HLD](03-HLD.md)
 
 Contents: [1. Conventions](#1-conventions) · [2. Database design](#2-database-design) · [3. Server modules](#3-server-modules) · [4. State machines](#4-state-machines) · [5. API contract](#5-api-contract) · [6. Frontend design](#6-frontend-design) · [7. Validation rules](#7-validation-rules) · [8. Seed data](#8-seed-data) · [9. Test seams](#9-test-seams)
 
@@ -9,7 +9,7 @@ Contents: [1. Conventions](#1-conventions) · [2. Database design](#2-database-d
 ## 1. Conventions
 
 - **Language/runtime:** TypeScript strict mode; Node.js ≥ 22.5 (built-in `node:sqlite`) — development and CI use Node **24**. API code is CommonJS (NestJS `tsc` build); Next/React code is ESM via Next's bundler.
-- **API entry:** `apps/api/src/main.ts` opens the DB, registers `AppModule.register(db, config)` and `CoreModule.register(db, config)`, then runs `bootstrap()` (global `/api` prefix, Helmet). Tests call the same dynamic modules with an isolated in-memory DB through `makeWorld()`; there is no global DB singleton.
+- **API entry:** `backend/src/main.ts` opens the DB, registers `AppModule.register(db, config)` and `CoreModule.register(db, config)`, then runs `bootstrap()` (global `/api` prefix, Helmet). Tests call the same dynamic modules with an isolated in-memory DB through `makeWorld()`; there is no global DB singleton.
 - **Web entry:** Next.js 16 App Router. Server components await `params`/`searchParams` and wrap client workflows; `next.config.mjs` rewrites `/api/:path*` to `API_ORIGIN` (default `http://127.0.0.1:8787`).
 - **Time:** `nowIso()` = UTC ISO string; `todayInClinic(tz)` = `YYYY-MM-DD` in `CLINIC_TZ` (default `Asia/Kolkata`). Dates in forms use local date strings.
 - **camelCase boundary:** DB columns are snake_case; API responses are camelCase; explicit mapper functions (`mapVisit`, `mapPatient`, …) in `shared/domain.ts` keep this consistent.
@@ -25,30 +25,34 @@ Contents: [1. Conventions](#1-conventions) · [2. Database design](#2-database-d
 ### Folder structure
 
 ```
-apps/api/src/
+backend/src/
   main.ts / bootstrap.ts / app.module.ts / core.module.ts
   shared/           auth.ts  guards.ts  errors.ts  validation.ts  domain.ts
                     visit-payload.ts  types.ts  tokens.ts
+                    openapi.models.ts  openapi.decorators.ts
+  version.ts        APP_VERSION shared with Swagger info
   database/         db.ts  seed.ts  paths.ts
   modules/          auth/ meta/ patients/ appointments/ doctor/ visits/
                     lab/ pharmacy/ care/ admin/ notifications/
                     <name>.module.ts  <name>.controller.ts  <name>.service.ts
   scripts/          reset-db.ts  backup-db.ts  create-admin.ts
-apps/api/test/      auth-rbac, patients-appointments, clinical-flow,
-                    closed-loops, admin-notifications, helpers.ts
-apps/api/vitest.config.mts  tsconfig.json  tsconfig.build.json
+backend/test/      auth-rbac, patients-appointments, clinical-flow,
+                    closed-loops, admin-notifications, openapi,
+                    unit-validation, helpers.ts
+backend/vitest.config.mts  tsconfig.json  tsconfig.build.json
 
-apps/web/src/app/   layout.tsx  page.tsx  login/  not-found.tsx
+frontend/src/app/   layout.tsx  page.tsx  login/  not-found.tsx
   (app)/layout.tsx  (app)/doctor/{page,consult/[appointmentId]/...}
   (app)/patients/{page,[id]/...}  (app)/prescriptions/[visitId]/...
   (app)/reception  (app)/nurse  (app)/pharmacy[/inventory]  (app)/lab
   (app)/admin/{page,team/page,audit/page}
-apps/web/src/components/  app-shell.tsx  ui.tsx  prescription-sheet.tsx
+frontend/src/components/  app-shell.tsx  ui.tsx  prescription-sheet.tsx
   register-patient-modal.tsx  providers.tsx  toast.tsx  art.tsx
-apps/web/src/lib/   api.ts auth.tsx types.ts format.ts access.ts catalog.ts
+frontend/src/lib/   api.ts auth.tsx types.ts format.ts access.ts catalog.ts
                     audit.ts hooks.ts
-apps/web/public/    manifest.webmanifest favicon.svg icon-192.png icon-512.png apple-touch-icon.png
-apps/web/tests/logic.test.ts
+frontend/public/    manifest.webmanifest favicon.svg icon-192.png icon-512.png apple-touch-icon.png
+frontend/tests/   logic.test.ts · ui.test.tsx · login.test.tsx ·
+                    prescription-sheet.test.tsx · setup.ts
 e2e/aarogya.spec.ts   playwright.config.ts   scripts/e2e-api.ts
 docs/ · data/ (gitignored DB) · backups/ (gitignored)
 ```
@@ -245,7 +249,7 @@ Index: `audit_logs(clinic_id, created_at)`; never stores passwords, notes/fields
 | `src/modules/*/*.service.ts` | all domain operations, SQL and transactions |
 | `src/modules/*/*.controller.ts` | thin HTTP layer: decorators (`@Roles`, `@Public`), param/body extraction, service calls |
 | `src/scripts/{reset-db,backup-db,create-admin}` | CLI operations; run via npm scripts |
-| `apps/api/test/helpers.ts` | `makeWorld()` → in-memory DB + Nest app + `loginAs(app, role)` cookie agents |
+| `backend/test/helpers.ts` | `makeWorld()` → in-memory DB + Nest app + `loginAs(app, role)` cookie agents |
 
 ### Auth guard details
 
@@ -302,6 +306,30 @@ No row = pending → one row = dispensed (insert-once, UNIQUE visit_id). Second 
 ## 5. API contract
 
 All paths below are prefixed by `/api`. JSON bodies unless noted. Errors follow `{error:{code,message,details?}}`. All routes except `health`, `auth/config`, `auth/login`, `auth/demo` require a valid session.
+
+### 5.0 OpenAPI 3.1 contract & Swagger UI
+
+The machine-readable contract is generated at runtime by `@nestjs/swagger` from
+the controllers and the OpenAPI-only DTOs in `backend/src/shared/openapi.models.ts`
+(`ApiErrorResponse`, request DTOs such as `VisitDraftRequest`,
+`CreatePatientRequest`, `AdminCreateUserRequest`, …). `configureSwagger()` in
+`backend/src/bootstrap.ts` serves:
+
+| Route | Contents |
+|---|---|
+| `GET /api/docs` | Swagger UI (persisted authorization, request duration, filter) |
+| `GET /api/openapi.json` | OpenAPI **3.1.0** JSON |
+| `GET /api/openapi.yaml` | The same contract as YAML |
+
+Operations are tagged by clinical lane, grouped with summaries, path/query
+parameters, request bodies and the cookie security scheme
+`aarogya_session` (session cookie set by `POST /api/auth/login` or `/auth/demo`).
+Protected routes document the standard `ApiErrorResponse` envelope for 400 /
+401 / 403 / 404 / 409 as applicable. The docs are public metadata, never clinic
+rows; all patient/clinical routes still require the session + role guard.
+`openapi.test.ts` locks the generated contract (spec, UI, DTOs, security, error
+responses) in CI. The Swagger page is also reachable through the web origin at
+`http://127.0.0.1:3000/api/docs` because Next rewrites `/api/*` to Nest.
 
 ### 5.1 Meta / auth
 
@@ -567,7 +595,7 @@ Validation helper returns `details:[{field,message}]`; UI shows a toast plus inl
 
 ## 8. Seed data
 
-`apps/api/src/database/seed.ts` builds deterministic synthetic data relative to the clinic's current date (timezone-aware) so the demo always has a “today”. All names, phone numbers, emails and clinical data are fictional. Seed runs only when `clinics` is empty and config allows it.
+`backend/src/database/seed.ts` builds deterministic synthetic data relative to the clinic's current date (timezone-aware) so the demo always has a “today”. All names, phone numbers, emails and clinical data are fictional. Seed runs only when `clinics` is empty and config allows it.
 
 - **Clinic:** “Aarogya OPD & Day Care”, Civil Lines, Jabalpur (Madhya Pradesh), phone 0761-4002200, plan “Clinic Pro” ₹5,999/month, 15 seats, renewal + 24 days, prefix `A1`, next seq 17.
 - **Users (password `Aarogya@2026`):**

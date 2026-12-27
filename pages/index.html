@@ -269,6 +269,7 @@
             <ul class="cred-list">
               <li><span>Web</span><a href="http://127.0.0.1:3000/login">http://127.0.0.1:3000</a></li>
               <li><span>API health</span><code>:8787/api/health</code></li>
+              <li><span>Swagger UI</span><a href="http://127.0.0.1:3000/api/docs">/api/docs</a> <small>OpenAPI 3.1</small></li>
               <li><span>Demo password</span><code>Aarogya@2026</code> <small>all seeded accounts</small></li>
             </ul>
             <p class="small">
@@ -286,7 +287,7 @@
 <span class="prompt">$</span> npm start</code></pre>
               <p class="terminal-label">or the production container</p>
               <pre><code><span class="prompt">$</span> docker compose up --build</code></pre>
-              <p class="terminal-note">The image is published to GHCR as <code>ghcr.io/njpandey/aarogya:latest</code>.</p>
+              <p class="terminal-note">The image is published to GHCR as <code>ghcr.io/njpandey/aarogya:latest</code>. Swagger UI: <code>/api/docs</code> · OpenAPI 3.1: <code>/api/openapi.json</code>.</p>
             </div>
           </div>
         </div>
@@ -294,8 +295,8 @@
 
       <section class="section">
         <div class="wrap proof-strip" aria-label="Verification summary">
-          <div><strong>32</strong><span>API integration tests</span></div>
-          <div><strong>12</strong><span>frontend logic tests</span></div>
+          <div><strong>42</strong><span>backend unit · integration · OpenAPI tests</span></div>
+          <div><strong>28</strong><span>frontend logic · RTL UI tests</span></div>
           <div><strong>9</strong><span>Playwright journeys</span></div>
           <div><strong>10/10</strong><span>CI jobs · Docker · Pages</span></div>
         </div>

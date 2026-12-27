@@ -10,7 +10,7 @@
 | Surface | Status |
 |---|---|
 | Local production build | **Running and verified** — `http://127.0.0.1:3000` (Next + Nest, seeded demo DB) |
-| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 32 API + 12 web + 9 Playwright tests |
+| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 42 backend + 28 frontend + 9 Playwright tests; coverage thresholds pass |
 | Source repo + GitHub Actions | Public [NJPandey/aarogya](https://github.com/NJPandey/aarogya) · [Actions](https://github.com/NJPandey/aarogya/actions) — **10-job** CI/CD pipeline (lint → tests → build → E2E → Docker/GHCR → Pages) |
 | GHCR container image | `ghcr.io/njpandey/aarogya:latest` + `:<git-sha>`; built and container-smoke-tested by the workflow |
 | GitHub Pages product tour | **Live:** https://njpandey.github.io/aarogya/ — a static tour of the real screened UI, built in the Docker `pages-artifact` stage and deployed by `deploy-pages` |
@@ -21,7 +21,8 @@ Spendwise setup: CI builds a reproducible Docker Pages artifact for the public
 walkthrough while the runnable NestJS + Next.js + SQLite image goes to GHCR.
 Turning the `deploy.yml` host hook on is the one remaining step for a full-stack
 public URL; no hosting account credentials were available in the build
-environment.
+environment. Current release: **1.1.0** (`CHANGELOG.md`; all three package
+manifests aligned, enforced by `npm run version:check`).
 
 ## 2. Runtime
 
@@ -29,12 +30,18 @@ One Node.js runtime, two processes:
 
 | Process | Default bind | Start | Serves |
 |---|---|---|---|
-| NestJS API (`apps/api/dist/main.js`) | `127.0.0.1:8787` (`API_HOST`/`API_PORT`) | `node dist/main.js` | `/api/*`, SQLite access, guards, transactions |
-| Next.js (`apps/web`) | `0.0.0.0:3000` (`PORT` in container; local config uses 3000) | `next start -p 3000` | UI, static assets, `/api/*` rewrite to API |
+| NestJS API (`backend/dist/main.js`) | `127.0.0.1:8787` (`API_HOST`/`API_PORT`) | `node dist/main.js` | `/api/*`, SQLite access, guards, transactions |
+| Next.js (`frontend`) | `0.0.0.0:3000` (`PORT` in container; local config uses 3000) | `next start -p 3000` | UI, static assets, `/api/*` rewrite to API |
 
 Browsers only talk to the web port. In Docker both are started by
 `scripts/start-prod.mjs`, which supervises both children and forwards
 `SIGTERM` for graceful shutdown.
+
+The API publishes its contract at `/api/docs` (Swagger UI), `/api/openapi.json`
+(OpenAPI 3.1.0) and `/api/openapi.yaml`. These are served by NestJS in every
+runtime (local and Docker); the docs describe the cookie-auth `aarogya_session`
+scheme and never bypass the role guards. If nothing is listening on `:8787`,
+use the Next rewrite at `http://127.0.0.1:3000/api/docs`.
 
 Node **24** is required (engines ≥22.5 for built-in `node:sqlite`, but CI/dev
 use Node 24). SQLite lives in a single file; the default repo-root path is
@@ -44,7 +51,7 @@ path on a persistent volume in production.
 ## 3. Environment variables
 
 Copy [`.env.example`](../.env.example) to `.env` at repo root for local use. The
-API loads that root file even when npm sets cwd to `apps/api`. Real environment
+API loads that root file even when npm sets cwd to `backend`. Real environment
 variables override `.env`.
 
 | Variable | Default | Notes |
@@ -202,7 +209,7 @@ Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 API tests (32) → 5 web tests (12) → 6 Nest+Next production build + Pages bundle in Docker → 7 Playwright E2E against a freshly seeded DB (9 journeys, Chromium) → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built static tour to GitHub Pages → 10 curl-smoke the live Pages URL |
+| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded DB (9 journeys, Chromium) → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built static tour to GitHub Pages → 10 curl-smoke the live Pages URL |
 | `deploy.yml` | manual `workflow_dispatch` | environment `production`: validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, calls the host deploy hook, polls `/api/health` up to 10 min, runs `scripts/smoke.mjs` |
 | `release.yml` | tag `v*` | lint/typecheck/tests/build, source tarball + SHA-256, GitHub Release notes |
 
@@ -218,7 +225,7 @@ report/screens and test-results (always). Artifacts expire in 3–14 days.
 1. `npm ci`, download `fullstack-build`, `npx playwright install --with-deps chromium`.
 2. `npm run test:e2e` starts two webservers:
    - `npm run e2e:api` → resets `data/e2e.db*` then spawns built
-     `apps/api/dist/main.js` on `:8787` with `SEED_DEMO=true`, `DEMO_MODE=true`,
+     `backend/dist/main.js` on `:8787` with `SEED_DEMO=true`, `DEMO_MODE=true`,
      `COOKIE_SECURE=false`;
    - `next start -p 3100` → `/api` rewrites to `:8787`.
 3. The serial journey (all 6 roles) runs in ~41 s. Server logs are piped on failure.
@@ -310,7 +317,7 @@ alternative; avoid copying a live DB while WAL writes are happening.
 | Cookies not set behind HTTPS | proxy + cookie settings | set `COOKIE_SECURE=true`, ensure X-Forwarded-Proto handled; access via HTTPS |
 | CORS/404 on `/api` in built web | `API_ORIGIN` wrong at build time | rebuild web with correct `API_ORIGIN` (Docker default loopback is right) |
 | Styles missing | stale `.next` | `npm run build` again; restart |
-| PWA icon 404 | `apps/web/public` not served | rebuild/copy `icon-192.png`, `icon-512.png`, `manifest.webmanifest` |
+| PWA icon 404 | `frontend/public` not served | rebuild/copy `icon-192.png`, `icon-512.png`, `manifest.webmanifest` |
 | Docker `exec format`/native errors | non-Node24 image | use the built image/tag; run on Linux amd64/arm64 as built |
 | Database locked | two replicas sharing one SQLite file | run one replica; backup/export before maintenance |
 | `npm run build` web fails after changed env | rewrite baked at build | rebuild with intended `API_ORIGIN` |

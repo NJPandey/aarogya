@@ -23,6 +23,8 @@ app. The API-first design leaves room for a future native client.
 > accounts use password **`Aarogya@2026`**; the login page has one-click role
 > tiles. The full-stack remote deployment hook is ready for a container host —
 > see [Delivery status](docs/07-DELIVERY-AND-OPERATIONS.md#1-delivery-status-27-dec-2026).
+> **Swagger UI:** http://127.0.0.1:3000/api/docs · **OpenAPI 3.1 JSON:**
+> http://127.0.0.1:3000/api/openapi.json (also YAML at `/api/openapi.yaml`).
 
 ---
 
@@ -105,10 +107,10 @@ root file regardless of workspace cwd. Read the full table in
 Browser (desktop / installable PWA)
    │  same-origin HTML + /api
    ▼
-apps/web — Next.js 16 App Router (React 19, TanStack Query, custom CSS tokens)
+frontend — Next.js 16 App Router (React 19, TanStack Query, custom CSS tokens)
    │  next.config.mjs rewrite /api/:path* → API_ORIGIN (127.0.0.1:8787)
    ▼
-apps/api — NestJS 12 (Express adapter)
+backend — NestJS 12 (Express adapter)
    global AuthGuard → RolesGuard → feature controllers → services
    shared validation · projections · audit · notifications · visit-payload
    │  prepared SQL, BIF/transactions
@@ -131,21 +133,20 @@ SQLite  data/aarogya.db  (WAL, foreign keys, single-file backups)
 - **Mobile:** responsive breakpoints (sidebar → off-canvas drawer, stacked cards,
   bottom-sheet modals), theme persistence, installable manifest/icons. Native
   store apps and offline sync are explicitly **not** in this release.
-- API-first contracts in [`apps/api/src/shared/types.ts`](apps/api/src/shared/types.ts)
-  and frontend types in [`apps/web/src/lib/types.ts`](apps/web/src/lib/types.ts).
+- API-first contracts in [`backend/src/shared/types.ts`](backend/src/shared/types.ts)
+  and frontend types in [`frontend/src/lib/types.ts`](frontend/src/lib/types.ts).
 
 ## Project map
 
 ```
-apps/
-  api/              NestJS API; src/{modules,shared,database,scripts}; test/ (5 files)
-  web/              Next.js App Router; src/{app,components,lib}; public manifest/icons
+backend/            NestJS API; src/{modules,shared,database,scripts}; test/ (7 files)
+frontend/           Next.js App Router; src/{app,components,lib}; tests/ (4 files incl. RTL)
 e2e/                Playwright serial cross-role journey (9 tests)
 scripts/            e2e-api.ts · start-prod.mjs · smoke.mjs
 docs/               PRD, stories, HLD, LLD, test strategy, design system, operations, screenshots
 .github/workflows/  ci-cd.yml · deploy.yml · release.yml
 pages/              static GitHub Pages product tour (real tested screens)
-Dockerfile · docker-compose.yml · .env.example · SECURITY.md
+Dockerfile · docker-compose.yml · .env.example · SECURITY.md · CHANGELOG.md
 data/ · backups/    gitignored runtime DB and backup copies
 ```
 
@@ -154,15 +155,24 @@ data/ · backups/    gitignored runtime DB and backup copies
 ```bash
 npm run lint         # ESLint (0 errors, 0 warnings)
 npm run typecheck    # Nest API + Next web
-npm test             # 32 API integration tests + 12 web logic tests
+npm run test:api     # 42 backend tests (7 unit + 3 OpenAPI + 32 integration)
+npm run test:web     # 28 frontend tests (12 logic + 16 RTL component/UI)
+npm test             # both
+npm run test:api:coverage   # V8 coverage with backend thresholds
+npm run test:web:coverage   # V8 coverage with frontend thresholds
 npm run test:e2e     # 9 Playwright browser journeys — build first
-npm run ci           # lint → typecheck → test → build
+npm run ci           # lint → typecheck → coverage tests → build
 npm run smoke        # zero-dep health/auth smoke against a running server
 ```
 
-**Verified 27 Dec 2026:** API **32/32**, web **12/12**, Playwright **9/9**
-(~41 s, fresh `data/e2e.db`, built API + built Next, Chromium), lint & typecheck
-clean, production build green (14 Next routes). E2E covers all six roles and the
+**Verified 27 Dec 2026:** backend **42/42**, frontend **28/28**, Playwright
+**9/9** (~41 s, fresh `data/e2e.db`, built API + built Next, Chromium), lint &
+typecheck clean, production build green (14 Next routes). Backend coverage is
+**92.9% statements / 79.2% branches / 98.5% functions / 94.7% lines**; frontend
+coverage (logic, shared UI, login, prescription sheet) is **73.8% / 69.0% /
+85.2% / 80.2%**. Both `test:*:coverage` commands enforce Spendwise-style
+thresholds (70% statements, 60% branches, 70% functions, 70% lines) and fail
+CI below them. E2E covers all six roles and the
 closed loop: doctor finalize → lab collect/process/release → doctor notification
 → patient labs, pharmacy dispense + stock math + restock, nurse plan/vitals/
 start/complete, reception check-in/cancel/registration/slot booking + privacy,
@@ -182,8 +192,9 @@ in [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md) and
 
 [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) has **10 jobs**,
 modelled on Spendwise: lint, typecheck, production dependency audit + tracked
-secret/database check, API tests, web tests, Nest+Next build, Playwright E2E on
-a fresh DB, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
+secret/database check, backend unit/integration/OpenAPI tests with coverage,
+frontend logic + React Testing Library tests with coverage, Nest+Next build,
+Playwright E2E on a fresh DB, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
 `:sha` with a container smoke test, then on `main` a Docker-built static
 product tour is deployed to **GitHub Pages** and smoke-checked. Pages is a
 static showcase only; the NestJS API, SQLite data and full interactive workspace
@@ -193,7 +204,9 @@ run from the Docker image.
 host deploy hook (validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, waits for
 health, runs authenticated smoke; fails loudly if not configured).
 [`release.yml`](.github/workflows/release.yml) creates tagged source releases
-with checksums. Dependabot is enabled.
+with checksums. CI also enforces `npm run version:check`; the release workflow
+refuses a tag that does not equal `v<package.json version>`. Current release:
+**[1.1.0](CHANGELOG.md)**. Dependabot is enabled.
 
 See [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) for Docker, GHCR,
 Pages, deploy steps, rollback, backups, production checklist and troubleshooting.
@@ -210,6 +223,7 @@ Pages, deploy steps, rollback, backups, production checklist and troubleshooting
 | [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) | env, Docker, CI/CD, GHCR, deploy hook, backups, runbook |
 | [Usability review](docs/USABILITY-REVIEW.md) | what was inspected, what was fixed, what remains |
 | [Role audit — 27 Dec](docs/08-ROLE-AUDIT.md) | live-browser audit across all roles, three bugs fixed, regression evidence |
+| [Changelog](CHANGELOG.md) | semantic version history; current release **1.1.0** |
 
 ## Scope & non-claims
 
