@@ -102,13 +102,12 @@ jobs:
           cache: npm
       - run: npm ci --prefer-offline --no-audit
       - run: npm run build
+      - name: Package build artifact (tarball preserves .next and paths)
+        run: tar -czf fullstack-build.tar.gz apps/api/dist apps/web/.next apps/web/public
       - uses: actions/upload-artifact@v7
         with:
           name: fullstack-build
-          path: |
-            apps/api/dist
-            apps/web/.next
-            apps/web/public
+          path: fullstack-build.tar.gz
           retention-days: 3
           if-no-files-found: error
 
@@ -127,6 +126,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: fullstack-build
+      - name: Restore build artifact
+        run: tar -xzf fullstack-build.tar.gz
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run the cross-role OPD journey
