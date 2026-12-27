@@ -1,6 +1,6 @@
 {
   "name": "aarogya-os",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "AarogyaOS \u2014 the calm, connected multi-role OPD workspace. NestJS API + Next.js web app.",
@@ -36,7 +36,11 @@
     "ci": "npm run lint && npm run typecheck && npm run test:api:coverage && npm run test:web:coverage && npm run build",
     "test:api:coverage": "npm --workspace backend run test:coverage",
     "test:web:coverage": "npm --workspace frontend run test:coverage",
-    "version:check": "node scripts/check-versions.mjs"
+    "version:check": "node scripts/check-versions.mjs",
+    "build:pages": "npm --workspace frontend run build:pages",
+    "dev:pages": "npm --workspace frontend run dev:pages",
+    "preview:pages": "npm --workspace frontend run preview:pages",
+    "test:e2e:pages": "E2E_STATIC_DEMO=1 playwright test -c playwright.demo.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

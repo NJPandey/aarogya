@@ -69,7 +69,7 @@ export class AppointmentsController {
   @ApiCreatedResponse({ description: 'The booked appointment including its allocated token.' })
   @ApiValidationError()
   @ApiConflictError('SLOT_TAKEN — another active appointment already uses this doctor + date + slot.')
-  book(@Req() req: Request, @Body() body: unknown) {
+  book(@Req() req: Request, @Body() body: BookAppointmentRequest) {
     return this.appointments.book(req.auth!, body);
   }
 
@@ -94,7 +94,7 @@ export class AppointmentsController {
   @ApiOkResponse({ description: 'Appointment (and any scheduled day-care session) is cancelled.' })
   @ApiNotFoundError()
   @ApiConflictError()
-  cancel(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  cancel(@Req() req: Request, @Param('id') id: string, @Body() body: CancelAppointmentRequest) {
     return this.appointments.cancel(req.auth!, id, body);
   }
 

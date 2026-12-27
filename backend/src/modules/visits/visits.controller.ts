@@ -60,7 +60,7 @@ export class VisitsController {
   @ApiValidationError()
   @ApiNotFoundError()
   @ApiConflictError('VISIT_LOCKED — the visit is finalized and read-only.')
-  saveDraft(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  saveDraft(@Req() req: Request, @Param('id') id: string, @Body() body: VisitDraftRequest) {
     return this.visits.saveDraft(req.auth!, id, body);
   }
 
@@ -78,7 +78,7 @@ export class VisitsController {
   @ApiValidationError()
   @ApiNotFoundError()
   @ApiConflictError('VISIT_LOCKED — a second finalize is not allowed.')
-  finalize(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  finalize(@Req() req: Request, @Param('id') id: string, @Body() body: VisitDraftRequest) {
     return this.visits.finalize(req.auth!, id, body);
   }
 }

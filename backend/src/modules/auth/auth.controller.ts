@@ -55,7 +55,7 @@ export class AuthController {
     type: ApiErrorResponse,
   })
   login(
-    @Body() body: unknown,
+    @Body() body: LoginRequest,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -72,7 +72,7 @@ export class AuthController {
   @ApiBody({ type: DemoLoginRequest })
   @ApiOkResponse({ description: 'Signed-in demo user and Set-Cookie aarogya_session.' })
   @ApiValidationError()
-  demo(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+  demo(@Body() body: DemoLoginRequest, @Res({ passthrough: true }) res: Response) {
     return this.auth.demoLogin(body, res);
   }
 

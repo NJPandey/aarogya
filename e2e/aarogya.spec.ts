@@ -1,14 +1,20 @@
-import { test, expect, type Page } from '@playwright/test';
+import { type BrowserContext, type Page } from '@playwright/test';
+import { test, expect } from './static-demo-test';
 import path from 'node:path';
 
 test.describe.configure({ mode: 'serial' });
 
-const SHOTS = path.resolve('docs/screenshots');
+const SHOTS = process.env.E2E_SHOTS_DIR ?? path.resolve('docs/screenshots');
+const STATIC_DEMO = process.env.E2E_STATIC_DEMO === '1';
+const appUrl = (route: string) => (STATIC_DEMO ? `/#${route}` : route);
 
 async function loginAs(page: Page, role: string): Promise<void> {
-  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await page.goto(appUrl('/login'), { waitUntil: 'domcontentloaded' });
   await page.getByTestId(`demo-role-${role}`).click();
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 25_000 });
+  await page.waitForURL(
+    (url) => (STATIC_DEMO ? !url.hash.startsWith('#/login') : !url.pathname.startsWith('/login')),
+    { timeout: 25_000 },
+  );
   await page.waitForLoadState('networkidle');
   await expect(page.locator('h1')).toBeVisible();
 }
@@ -50,7 +56,7 @@ async function reviewAndFinalize(page: Page): Promise<void> {
 }
 
 test('unauthenticated staff are sent to sign in with every demo role visible', async ({ page }) => {
-  await page.goto('/doctor', { waitUntil: 'domcontentloaded' });
+  await page.goto(appUrl('/doctor'), { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Sign in to your clinic' })).toBeVisible();
   for (const role of ['doctor', 'receptionist', 'nurse', 'pharmacist', 'lab', 'admin']) {
@@ -244,13 +250,25 @@ test('lab collects the sample, processes it, releases the result, and the doctor
   ).toBeVisible();
   await snap(page, '25-lab-result.png', true);
 
-  // A fresh doctor session receives the deep-linked notification.
-  const doctorContext = await page.context().browser()!.newContext({
-    baseURL: 'http://127.0.0.1:3100',
-    viewport: { width: 1440, height: 1000 },
-  });
-  const doctorPage = await doctorContext.newPage();
-  await loginAs(doctorPage, 'doctor');
+  // A fresh doctor session receives the deep-linked notification. The static
+  // demo's localStorage is per browser context, so switch roles in this same
+  // context/DB instead of opening a disconnected second context.
+  let doctorPage: Page = page;
+  let doctorContext: BrowserContext | null = null;
+  if (STATIC_DEMO) {
+    await page.evaluate(() => localStorage.removeItem('aarogya-pages-demo-session-v1'));
+    // Hash navigation alone does not remount AuthProvider; reload so the
+    // signed-out localStorage state is read before switching roles.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await loginAs(page, 'doctor');
+  } else {
+    doctorContext = await page.context().browser()!.newContext({
+      baseURL: 'http://127.0.0.1:3100',
+      viewport: { width: 1440, height: 1000 },
+    });
+    doctorPage = await doctorContext.newPage();
+    await loginAs(doctorPage, 'doctor');
+  }
   await doctorPage.getByRole('button', { name: /Notifications, \d+ unread/ }).click();
   const panel = doctorPage.locator('.notif-panel');
   await expect(panel).toBeVisible();
@@ -264,7 +282,7 @@ test('lab collects the sample, processes it, releases the result, and the doctor
     doctorPage.locator('.lab-record').filter({ hasText: 'HbA1c' }).filter({ hasText: '7.8' }),
   ).toBeVisible();
   await snap(doctorPage, '26-patient-labs.png', true);
-  await doctorContext.close();
+  if (doctorContext) await doctorContext.close();
 });
 
 test('pharmacist dispenses Sunita’s prescription and stock moves with it', async ({ page }) => {
@@ -282,7 +300,7 @@ test('pharmacist dispenses Sunita’s prescription and stock moves with it', asy
   await expect(page.getByRole('button', { name: 'Open prescription for Sunita Verma' })).toHaveCount(0);
 
   // Inventory was deducted by the 28 units dispensed.
-  await page.goto('/pharmacy/inventory', { waitUntil: 'networkidle' });
+  await page.goto(appUrl('/pharmacy/inventory'), { waitUntil: 'networkidle' });
   await page.getByRole('textbox', { name: 'Search inventory' }).fill('Metformin');
   const metformin = page.locator('.inventory-row').filter({ hasText: 'Metformin' });
   await expect(metformin).toContainText('212');
@@ -386,7 +404,7 @@ test('reception checks in, registers a new patient, books & checks in a slot, an
   await snap(page, '29-reception-new-booking.png', true);
 
   // Front desk sees demographics + appointments only.
-  await page.goto('/patients', { waitUntil: 'networkidle' });
+  await page.goto(appUrl('/patients'), { waitUntil: 'networkidle' });
   await page.getByLabel('Search patients by name, phone or patient code').fill('Sunita Verma');
   await page.getByRole('link', { name: 'Open Sunita Verma' }).click();
   await expect(page.locator('.profile-name')).toHaveText('Sunita Verma');
@@ -444,7 +462,7 @@ test('admin adds a staff member, pauses and restores access, reads the audit tra
   await expect(page.locator('.audit-card')).toContainText('Staff access restored');
   await snap(page, '31-admin-audit.png', true);
 
-  await page.goto('/patients', { waitUntil: 'networkidle' });
+  await page.goto(appUrl('/patients'), { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: /This desk isn.t part of your workspace/ })).toBeVisible();
   await expect(page.locator('.patient-row')).toHaveCount(0);
   await expect(page.locator('.profile-name')).toHaveCount(0);
@@ -470,7 +488,7 @@ test('command palette searches patients, dark theme persists, and the mobile she
   await page.waitForURL(/\/patients\/pat-01/, { timeout: 15_000 });
   await expect(page.locator('.profile-name')).toHaveText('Sunita Verma');
 
-  await page.goto('/doctor', { waitUntil: 'networkidle' });
+  await page.goto(appUrl('/doctor'), { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'Switch to dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload({ waitUntil: 'networkidle' });

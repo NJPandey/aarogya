@@ -65,7 +65,7 @@ export class AdminController {
   @ApiCreatedResponse({ description: 'The created staff account (without password hash).' })
   @ApiValidationError()
   @ApiConflictError('EMAIL_TAKEN — an account with this email already exists.')
-  createUser(@Req() req: Request, @Body() body: unknown) {
+  createUser(@Req() req: Request, @Body() body: AdminCreateUserRequest) {
     return this.admin.createUser(req.auth!, body);
   }
 
@@ -80,7 +80,7 @@ export class AdminController {
   @ApiValidationError()
   @ApiNotFoundError()
   @ApiConflictError('SELF_ACTION_NOT_ALLOWED — the founder cannot deactivate themselves.')
-  updateUser(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  updateUser(@Req() req: Request, @Param('id') id: string, @Body() body: AdminUpdateUserAccessRequest) {
     return this.admin.updateUser(req.auth!, id, body);
   }
 

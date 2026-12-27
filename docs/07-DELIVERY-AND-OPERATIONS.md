@@ -10,19 +10,22 @@
 | Surface | Status |
 |---|---|
 | Local production build | **Running and verified** — `http://127.0.0.1:3000` (Next + Nest, seeded demo DB) |
-| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 42 backend + 28 frontend + 9 Playwright tests; coverage thresholds pass |
+| Server typecheck / lint / unit + API tests / browser E2E | **Green** — 49 backend + 28 frontend + 9 Next/Nest Playwright + 11 static-Pages Playwright checks; coverage thresholds pass |
 | Source repo + GitHub Actions | Public [NJPandey/aarogya](https://github.com/NJPandey/aarogya) · [Actions](https://github.com/NJPandey/aarogya/actions) — **10-job** CI/CD pipeline (lint → tests → build → E2E → Docker/GHCR → Pages) |
 | GHCR container image | `ghcr.io/njpandey/aarogya:latest` + `:<git-sha>`; built and container-smoke-tested by the workflow |
-| GitHub Pages product tour | **Live:** https://njpandey.github.io/aarogya/ — a static tour of the real screened UI, built in the Docker `pages-artifact` stage and deployed by `deploy-pages` |
+| GitHub Pages interactive demo | **Live:** https://njpandey.github.io/aarogya/ — full Vite app with browser-local sql.js SQLite + localStorage; built in Docker `pages-artifact`, deployed by `deploy-pages`; legacy tour at `/tour/` |
 | Full-stack public URL | **Not provisioned.** A GitHub Pages site cannot run the NestJS API or SQLite; the optional deploy workflow waits for `DEPLOY_HOOK_URL` + `PRODUCTION_URL` on a container host. Local production build is verified at `:3000`. |
 
-**Pages is a static showcase, not the live clinic backend.** This mirrors the
-Spendwise setup: CI builds a reproducible Docker Pages artifact for the public
-walkthrough while the runnable NestJS + Next.js + SQLite image goes to GHCR.
-Turning the `deploy.yml` host hook on is the one remaining step for a full-stack
-public URL; no hosting account credentials were available in the build
-environment. Current release: **1.1.0** (`CHANGELOG.md`; all three package
-manifests aligned, enforced by `npm run version:check`).
+**The Pages demo is interactive, but browser-local.** Like Spendwise, it reuses
+the real frontend pages and Nest service classes against an sql.js SQLite
+database and localStorage sessions; it is not the multi-user server backend.
+CI builds this reproducible Docker Pages artifact for the public demo while
+the runnable NestJS + Next.js + SQLite image goes to GHCR. Turning the
+`deploy.yml` host hook on is the one remaining step for a full-stack public
+URL; no hosting account credentials were available in the build environment.
+Current release: **1.2.0** (`CHANGELOG.md`; all three package manifests aligned,
+enforced by `npm run version:check`). Full demo architecture and limits:
+[09-PAGES-DEMO.md](09-PAGES-DEMO.md).
 
 ## 2. Runtime
 
@@ -142,12 +145,14 @@ without TLS; place Caddy/Nginx (or the host's TLS proxy) in front.
 
 `Dockerfile` is a three-target build:
 
-1. `node:24-bookworm-slim` + `npm ci` + `npm run build` (Nest `tsc` + Next build);
+1. `node:24-bookworm-slim` + `npm ci` + `npm run build` (Nest `tsc` + Next build)
+   + `npm run build:pages` (fresh seed snapshot + Vite static Pages app);
 2. same base + production deps only + built API/Next/public assets + scripts;
    non-root `node` user, writable `/app/data` volume, `EXPOSE 3000`,
    `HEALTHCHECK` using Node's built-in `fetch` on `/api/health`.
-3. `pages-artifact` (from `scratch`) copies only the static `pages/` product
-   tour; CI builds this via Buildx and uploads it with `upload-pages-artifact`.
+3. `pages-artifact` (from `scratch`) copies `frontend/dist-pages/` — the
+   **interactive Vite demo**, not the old screenshots tour (that remains at
+   `/tour/`); CI builds this via Buildx and uploads it with `upload-pages-artifact`.
 
 Runtime defaults are production-safe (`NODE_ENV=production`, `SEED_DEMO=false`,
 `DEMO_MODE=false`, `API_HOST=0.0.0.0`, `DB_PATH=/app/data/aarogya.db`). Compose
@@ -171,37 +176,50 @@ works:
 - **Replicas:** run **one** replica with SQLite. Multi-replica requires moving to
   Postgres (the schema is `clinic_id`-ready, but no Postgres adapter is included in v1).
 - **Start command:** the image default (`node scripts/start-prod.mjs`) — no custom shell needed.
-- **Do not use static hosting** for the full app (API, cookies, SQLite all need
-  a server). The separate GitHub Pages site is clearly labelled as a static
-  product tour; it is not the clinic application.
+- **Do not use static hosting** for the full server app (API, cookies, SQLite all
+  need a server). The separate GitHub Pages site is an interactive but
+  browser-local demo — it is not the secure multi-user clinic application.
 
 No provider account credentials existed in the build environment, so a public
 full-stack URL is not claimed. The optional deploy workflow is the hook for
 whichever container host you choose.
 
-### 5.4 GitHub Pages product tour (static)
+### 5.4 GitHub Pages interactive demo (browser-local SQLite)
 
-**Live:** https://njpandey.github.io/aarogya/
+**Live app:** https://njpandey.github.io/aarogya/ · **legacy tour:** https://njpandey.github.io/aarogya/tour/
 
-GitHub Pages cannot execute Node.js, Next.js SSR or SQLite. The public site is
-therefore a dependency-free static product tour (`pages/`): real screenshots
-from the tested build, role tabs, the closed-loop story, run instructions and
-links back to the repo. It is honest about the boundary in a note at the top.
+GitHub Pages cannot execute Node.js, Next.js SSR or the server SQLite process.
+The public site is nonetheless the **full AarogyaOS app**: a Vite + HashRouter
+bundle of the real Next pages and the same Nest service classes
+(`frontend/src/demo/`, `frontend/vite.config.mts`). Instead of `node:sqlite`,
+the browser loads a snapshot of the real seeded clinic into sql.js; the local
+API router persists every change to `localStorage` (`aarogya-pages-demo-db-v1`)
+and keeps the signed-in user id in `aarogya-pages-demo-session-v1`.
 
-CI builds it inside the same Dockerfile:
+Try it: choose a demo role or use `ananya@aarogya.health` / `Aarogya@2026`.
+Consultations, lab releases, dispensing, day care, reception, admin accounts and
+notifications all work and survive reload. The fixed **Local demo · saved in
+this browser** bar includes **Reset demo** to restore the seed. It is explicitly
+a demo: no server, no shared clinic data, no real patient data, demo-only
+password hashing. See [09-PAGES-DEMO.md](09-PAGES-DEMO.md) for the threat
+boundary and file map.
+
+CI builds the static demo inside the same Dockerfile:
 
 ```bash
 docker buildx build --target pages-artifact --output type=local,dest=pages-out .
 ```
 
-The workflow uploads that output with `actions/upload-pages-artifact@v5`, then
-`deploy-pages@v5` publishes it with `pages: write`/`id-token: write`; a final
-job curls the public Pages URL and checks for `AarogyaOS`. The site uses relative
-asset URLs so it works under the `/aarogya/` repository base path. The Pages
-source is set to **GitHub Actions** in the repository settings.
+The build stage runs `npm run build:pages`: `scripts/export-demo-db.ts` seeds a
+fresh SQLite snapshot for today, then Vite builds `frontend/dist-pages` from the
+real pages/service classes. The workflow uploads `pages-out` with
+`actions/upload-pages-artifact@v5`, then `deploy-pages@v5` publishes it with
+`pages: write`/`id-token: write`; a final job curls the public URL and checks
+`AarogyaOS`. The build uses relative asset URLs so it works under `/aarogya/`.
+The legacy static tour is copied to `/tour/`. Pages source is **GitHub Actions**.
 
-For the full interactive clinic, run the Docker image or the local commands in
-§5.1. The static tour deliberately does not pretend to provide a working API.
+For the secure multi-user clinic, run the Docker image or the local commands in
+§5.1. Never enter real patient data in the browser-local Pages demo.
 
 ## 6. CI/CD (GitHub Actions)
 
@@ -209,7 +227,7 @@ Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded DB (9 journeys, Chromium) → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built static tour to GitHub Pages → 10 curl-smoke the live Pages URL |
+| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 backend unit + integration + OpenAPI tests with V8 coverage → 5 frontend logic + RTL component/UI tests with V8 coverage → 6 Nest+Next production build + Pages bundle in Docker (version check) → 7 Playwright E2E against a freshly seeded server DB (9 journeys) **and a Vite Pages build (11 checks, Chromium)** → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built interactive GitHub Pages demo → 10 curl-smoke the live Pages URL |
 | `deploy.yml` | manual `workflow_dispatch` | environment `production`: validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, calls the host deploy hook, polls `/api/health` up to 10 min, runs `scripts/smoke.mjs` |
 | `release.yml` | tag `v*` | lint/typecheck/tests/build, source tarball + SHA-256, GitHub Release notes |
 
@@ -229,8 +247,11 @@ report/screens and test-results (always). Artifacts expire in 3–14 days.
      `COOKIE_SECURE=false`;
    - `next start -p 3100` → `/api` rewrites to `:8787`.
 3. The serial journey (all 6 roles) runs in ~41 s. Server logs are piped on failure.
+4. `npm run build:pages` then builds the static Vite demo; `npm run test:e2e:pages`
+   runs the same 9 journeys plus 2 auth/persistence/reset checks (11 total, ~40 s)
+   against `scripts/static-demo-server.mjs` on `:4174`.
 
-`npm run build` must precede E2E because the webserver uses compiled API + `.next`.
+`npm run build` must precede server E2E because its webserver uses compiled API + `.next`.
 
 ### 6.2 Deploy with a host hook (optional)
 

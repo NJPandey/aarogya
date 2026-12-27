@@ -1,7 +1,7 @@
 {
   "name": "@aarogya/frontend",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "AarogyaOS Next.js web workspace",
   "scripts": {
     "dev": "next dev -p 3000",
@@ -11,7 +11,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "build:pages": "tsx ../scripts/export-demo-db.ts && vite build --outDir dist-pages",
+    "dev:pages": "tsx ../scripts/export-demo-db.ts && vite",
+    "preview:pages": "vite preview --outDir dist-pages"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
@@ -28,9 +31,14 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.3",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.3.0",
+    "react-router-dom": "^7.18.8",
+    "sql.js": "^1.17.0",
     "typescript": "^5.9.3",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

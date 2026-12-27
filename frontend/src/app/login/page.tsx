@@ -19,6 +19,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { api, errorMessage } from '@/lib/api';
+import { getLocalApiHandler } from '@/lib/local-api-bridge';
 import { useAuth } from '@/lib/auth';
 import { homeForRole } from '@/lib/access';
 import type { AuthConfig, Role } from '@/lib/types';
@@ -35,6 +36,7 @@ const ROLE_ART: Record<string, { icon: typeof Stethoscope; tone: Tone }> = {
 };
 
 export default function LoginPage() {
+  const localDemo = Boolean(getLocalApiHandler());
   const router = useRouter();
   const { user, loading: authLoading, login, demoLogin } = useAuth();
   const [email, setEmail] = useState('');
@@ -289,7 +291,11 @@ export default function LoginPage() {
         </div>
         <footer className="login-footer">
           <span>© 2026 AarogyaOS</span>
-          <span>Patient data stays on your clinic server.</span>
+          <span>
+            {localDemo
+              ? 'Local demo data stays in this browser.'
+              : 'Patient data stays on your clinic server.'}
+          </span>
         </footer>
       </section>
     </div>

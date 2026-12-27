@@ -1,6 +1,6 @@
 # AarogyaOS — Low-Level Design (LLD)
 
-**Version:** 1.1.0 (NestJS + Next.js backend/frontend delivery) · **Implements:** [PRD](01-PRD.md) / [HLD](03-HLD.md)
+**Version:** 1.2.0 (NestJS + Next.js backend/frontend delivery + interactive Pages demo) · **Implements:** [PRD](01-PRD.md) / [HLD](03-HLD.md)
 
 Contents: [1. Conventions](#1-conventions) · [2. Database design](#2-database-design) · [3. Server modules](#3-server-modules) · [4. State machines](#4-state-machines) · [5. API contract](#5-api-contract) · [6. Frontend design](#6-frontend-design) · [7. Validation rules](#7-validation-rules) · [8. Seed data](#8-seed-data) · [9. Test seams](#9-test-seams)
 
@@ -27,6 +27,7 @@ Contents: [1. Conventions](#1-conventions) · [2. Database design](#2-database-d
 ```
 backend/src/
   main.ts / bootstrap.ts / app.module.ts / core.module.ts
+  config/           app.config.ts (typed env → RuntimeConfig → AppConfig)
   shared/           auth.ts  guards.ts  errors.ts  validation.ts  domain.ts
                     visit-payload.ts  types.ts  tokens.ts
                     openapi.models.ts  openapi.decorators.ts
@@ -38,7 +39,7 @@ backend/src/
   scripts/          reset-db.ts  backup-db.ts  create-admin.ts
 backend/test/      auth-rbac, patients-appointments, clinical-flow,
                     closed-loops, admin-notifications, openapi,
-                    unit-validation, helpers.ts
+                    unit-validation, app-config, architecture, helpers.ts
 backend/vitest.config.mts  tsconfig.json  tsconfig.build.json
 
 frontend/src/app/   layout.tsx  page.tsx  login/  not-found.tsx
@@ -53,6 +54,10 @@ frontend/src/lib/   api.ts auth.tsx types.ts format.ts access.ts catalog.ts
 frontend/public/    manifest.webmanifest favicon.svg icon-192.png icon-512.png apple-touch-icon.png
 frontend/tests/   logic.test.ts · ui.test.tsx · login.test.tsx ·
                     prescription-sheet.test.tsx · setup.ts
+frontend/src/demo/  main.tsx  routes.tsx  local-api.ts
+                    next-navigation.ts  next-link.tsx  local-demo-bar.tsx
+frontend/src/lib/demo/  db.ts  auth-shim.ts  nest-shim.ts  crypto-shim.ts
+frontend/vite.config.mts · frontend/index.html · playwright.demo.config.ts
 e2e/aarogya.spec.ts   playwright.config.ts   scripts/e2e-api.ts
 docs/ · data/ (gitignored DB) · backups/ (gitignored)
 ```
@@ -562,6 +567,20 @@ Overview `appointmentsSeries` = last 7 clinic days ascending, counts by appointm
 - **AdminTeam:** staff table/cards with role badge, status switch (disabled for self), last login; Add staff modal with fields and role select (five staff roles), password field with hint. On deactivate confirm? direct switch with toast; server enforced.
 - **AdminAudit:** searchable filter by action/actor text, list with timestamp, actor, action label, entity, metadata compact JSON chips; pagination not needed (limit 200).
 - **Login:** split layout with brand narrative left + sign-in card right; on mobile stacked. Email/password form, show/hide password, error alert. “Explore a role” demo tiles rendered when `/auth/config.demoMode` (six roles with icon + description); clicking logs in. Password helper text for demo: demo password shown. No credentials in production (tiles hidden when server says false).
+
+### 6.1 Static GitHub Pages build (same pages, browser-local SQLite)
+
+The same Next page components and Nest service classes are also built by Vite
+(`frontend/vite.config.mts`, entry `frontend/src/demo/main.tsx`) for static
+hosting. Vite resolves `next/link` and `next/navigation` to HashRouter adapters;
+`@nestjs/common` to no-op DI decorators; `node:crypto` to a `randomUUID` shim;
+and `backend/src/{database/db,shared/auth}` to browser equivalents. The browser
+API router reuses the 35 operations against an sql.js database seeded from the
+real `seedDemo()` output, persists to localStorage after every request, and
+keeps the user id in a separate localStorage session key. The local demo bar
+shows this boundary and can reset the DB to seed. Full details and limitations:
+[09-PAGES-DEMO.md](09-PAGES-DEMO.md). The Next/Docker app does not register the
+local API bridge, so its `api()` calls still fetch `/api/*` with cookie auth.
 
 ---
 

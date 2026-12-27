@@ -1,3 +1,5 @@
+import { getLocalApiHandler, type ApiOptions } from './local-api-bridge';
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -12,17 +14,44 @@ export class ApiError extends Error {
   }
 }
 
-interface ApiOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  body?: unknown;
-  signal?: AbortSignal;
-}
-
 /**
  * Same-origin API client. Next.js rewrites `/api/*` to the NestJS service.
  * On session expiry we broadcast an event so AuthProvider can return to login.
  */
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const local = getLocalApiHandler();
+  if (local) {
+    try {
+      return await local<T>(path, options);
+    } catch (cause) {
+      // The browser-local engine throws AppError-shaped objects. Normalise
+      // them to the same ApiError the fetch path produces.
+      const localError = cause as {
+        status?: unknown;
+        code?: unknown;
+        message?: unknown;
+        details?: unknown;
+      };
+      if (typeof localError?.status === 'number') {
+        const error = new ApiError(
+          localError.status,
+          typeof localError.code === 'string' ? localError.code : 'REQUEST_FAILED',
+          typeof localError.message === 'string'
+            ? localError.message
+            : `Request failed with status ${localError.status}.`,
+          localError.details,
+        );
+        const isCredentialAttempt =
+          path.startsWith('/auth/login') || path.startsWith('/auth/demo');
+        if (error.status === 401 && !isCredentialAttempt && typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('aarogya:unauthorized'));
+        }
+        throw error;
+      }
+      throw cause;
+    }
+  }
+
   const hasBody = options.body !== undefined;
   let response: Response;
   try {

@@ -60,7 +60,7 @@ export class PharmacyController {
   dispense(
     @Req() req: Request,
     @Param('visitId') visitId: string,
-    @Body() body: unknown,
+    @Body() body: DispenseRequest,
   ) {
     return this.pharmacy.dispense(req.auth!, visitId, body);
   }
@@ -81,7 +81,7 @@ export class PharmacyController {
   @ApiOkResponse({ description: 'Updated inventory row with the new stock quantity.' })
   @ApiValidationError()
   @ApiNotFoundError()
-  restock(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  restock(@Req() req: Request, @Param('id') id: string, @Body() body: RestockRequest) {
     return this.pharmacy.restock(req.auth!, id, body);
   }
 }

@@ -9,14 +9,14 @@ export function repoRoot(): string {
   return path.resolve(__dirname, '../../../..');
 }
 
-export function defaultDbPath(): string {
-  return process.env.DB_PATH
-    ? path.resolve(process.env.DB_PATH)
+export function defaultDbPath(env: NodeJS.ProcessEnv = process.env): string {
+  return env.DB_PATH
+    ? path.resolve(env.DB_PATH)
     : path.join(repoRoot(), 'data', 'aarogya.db');
 }
 
-export function defaultBackupDir(): string {
-  return process.env.BACKUP_DIR
-    ? path.resolve(process.env.BACKUP_DIR)
+export function defaultBackupDir(env: NodeJS.ProcessEnv = process.env): string {
+  return env.BACKUP_DIR
+    ? path.resolve(env.BACKUP_DIR)
     : path.join(repoRoot(), 'backups');
 }

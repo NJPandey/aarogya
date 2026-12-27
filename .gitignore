@@ -4,6 +4,8 @@ dist/
 **/dist/
 .next/
 **/.next/
+frontend/dist-pages/
+frontend/public/demo/aarogya-demo.db
 next-env.d.ts
 coverage/
 **/coverage/

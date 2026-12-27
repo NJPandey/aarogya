@@ -53,7 +53,7 @@ export class LabController {
   @ApiValidationError()
   @ApiNotFoundError()
   @ApiConflictError('INVALID_TRANSITION / LOCKED — invalid state change or already released.')
-  update(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  update(@Req() req: Request, @Param('id') id: string, @Body() body: LabResultUpdateRequest) {
     return this.lab.update(req.auth!, id, body);
   }
 }

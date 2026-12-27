@@ -11,12 +11,17 @@ RUN npm ci
 
 COPY . .
 RUN npm run build
+# The Pages bundle is a real interactive app: Vite + HashRouter + the same
+# Next pages/Nest services running against a browser-local sql.js database.
+RUN npm run build:pages
 
-# ---- Stage: static GitHub Pages product tour ----
-# Kept in the same reproducible Docker build as the runnable image. GitHub
-# Pages hosts static files only; it cannot execute the NestJS API/SQLite app.
+# ---- Stage: interactive GitHub Pages demo ----
+# Kept in the same reproducible Docker build as the runnable image. Pages
+# hosts static files only; the demo uses browser-local SQLite instead of Nest.
 FROM scratch AS pages-artifact
-COPY --from=build /app/pages /
+COPY --from=build /app/frontend/dist-pages /
+# The previous static product tour remains available at .../tour/.
+COPY --from=build /app/pages /tour
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app

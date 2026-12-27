@@ -2,6 +2,8 @@
 .github
 **/node_modules
 **/.next
+frontend/dist-pages
+frontend/public/demo/aarogya-demo.db
 **/dist
 **/coverage
 data

@@ -44,7 +44,7 @@ export class CareController {
   @ApiValidationError()
   @ApiNotFoundError()
   @ApiConflictError('INVALID_TRANSITION / SESSION_LOCKED — invalid move or completed session.')
-  update(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+  update(@Req() req: Request, @Param('id') id: string, @Body() body: CareUpdateRequest) {
     return this.care.update(req.auth!, id, body);
   }
 }

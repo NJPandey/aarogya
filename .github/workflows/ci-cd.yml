@@ -143,7 +143,7 @@ jobs:
           path: pages-out
 
   e2e:
-    name: 7. Playwright — every role in Chrome
+    name: 7. Playwright — every role + Pages demo
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: build
@@ -163,6 +163,10 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run the cross-role OPD journey
         run: npm run test:e2e
+      - name: Build the GitHub Pages local demo
+        run: npm run build:pages
+      - name: Run the 11-test suite against the static Pages demo
+        run: npm run test:e2e:pages
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -231,7 +235,7 @@ jobs:
           echo "Published: \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
 
   deploy-pages:
-    name: 9. Deploy GitHub Pages Product Tour
+    name: 9. Deploy GitHub Pages Interactive Demo
     runs-on: ubuntu-latest
     needs: [e2e]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -262,8 +266,16 @@ jobs:
             BODY=$(curl -sSL -w "\n%{http_code}" "$PAGE_URL" || true)
             CODE=$(printf '%s' "$BODY" | tail -n1)
             echo "Attempt $i: HTTP $CODE"
-            if [ "$CODE" = "200" ] && printf '%s' "$BODY" | grep -q "AarogyaOS"; then
-              echo "GitHub Pages deployment verified."
+            if [ "$CODE" = "200" ] && printf '%s' "$BODY" | grep -q "AarogyaOS" \
+              && printf '%s' "$BODY" | grep -q 'id="root"' \
+              && printf '%s' "$BODY" | grep -q './assets/index-'; then
+              ASSET=$(printf '%s' "$BODY" | grep -oE './assets/index-[A-Za-z0-9_-]+\.js' | head -n1 | sed 's#^\./##')
+              curl -fsS "$PAGE_URL$ASSET" -o /tmp/aarogya-pages-app.js
+              grep -q 'aarogya-pages-demo-db-v1' /tmp/aarogya-pages-app.js
+              curl -fsS "$PAGE_URL/demo/aarogya-demo.db" -o /tmp/aarogya-pages-demo.db
+              test -s /tmp/aarogya-pages-demo.db
+              curl -fsS "$PAGE_URL/tour/" | grep -q "AarogyaOS"
+              echo "GitHub Pages interactive demo + sql.js snapshot + legacy tour verified."
               exit 0
             fi
             sleep 10

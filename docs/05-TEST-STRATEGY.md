@@ -6,10 +6,11 @@
 
 | Gate | Result |
 |---|---|
-| Backend tests (`npm run test:api`) | **42 passed** across 7 files — 32 API integration, 7 domain unit, 3 OpenAPI contract |
+| Backend tests (`npm run test:api`) | **49 passed** across 9 files — 32 API integration, 7 domain unit, 4 config, 3 MVC architecture checks, 3 OpenAPI contract |
 | Frontend tests (`npm run test:web`) | **28 passed** across 4 files — 16 React Testing Library component/UI + 12 logic |
-| Coverage (`npm run test:api:coverage` · `test:web:coverage`) | backend **92.9% statements / 79.2% branches / 98.5% functions / 94.7% lines**; frontend **73.8% / 69.0% / 85.2% / 80.2%** (V8, enforced thresholds) |
+| Coverage (`npm run test:api:coverage` · `test:web:coverage`) | backend **93.1% statements / 79.0% branches / 99.2% functions / 94.9% lines**; frontend **73.9% / 68.9% / 85.2% / 80.2%** (V8, enforced thresholds) |
 | Playwright E2E (`npm run test:e2e`) | **9 passed**, 0 skipped, 1 worker, ~41 s (extended after live-browser audit) |
+| Static Pages demo E2E (`npm run test:e2e:pages`) | **11 passed**, 0 skipped, ~40 s — same 9 journeys + 2 email-login/persistence/reset checks |
 | TypeScript (`npm run typecheck`) | passed (API + web) |
 | ESLint (`npm run lint`) | passed, 0 warnings |
 | Production build (`npm run build`) | passed — 14 Next routes, Nest `dist/main.js` |
@@ -28,6 +29,7 @@ All seeded patient data is synthetic. Tests never call paid or external services
 | Frontend component/UI | Vitest + jsdom + React Testing Library + `@testing-library/jest-dom` | `frontend/tests/{ui,login,prescription-sheet}.test.tsx` |
 | Type safety | `tsc --noEmit` (API + web) | `npm run typecheck` |
 | Browser E2E | Playwright Chromium; fresh seeded `data/e2e.db`; API `:8787` and built Next `:3100` | `e2e/aarogya.spec.ts` |
+| Static Pages E2E | Playwright Chromium; `npm run build:pages` → Vite bundle + local sql.js DB; `scripts/static-demo-server.mjs` at `:4174` | `playwright.demo.config.ts` · `e2e/pages-demo.spec.ts` |
 | Build | `tsc -p tsconfig.build.json` then `next build` (Turbopack) | `npm run build` |
 | Manual review | Chrome; 1440×1000 desktop, 390×844 mobile, light + dark | `docs/screenshots/` · [USABILITY-REVIEW.md](USABILITY-REVIEW.md) |
 
@@ -36,12 +38,14 @@ Node **24.24.0** is required. The API test helper opens fresh SQLite per test, b
 Useful commands:
 
 ```bash
-npm run test:api          # 42 backend tests (integration + unit + OpenAPI)
+npm run test:api          # 49 backend tests (integration, unit, config, architecture, OpenAPI)
 npm run test:web          # 28 frontend tests (logic + RTL component/UI)
 npm test                  # both
 npm run test:api:coverage # V8 coverage with thresholds (backend)
 npm run test:web:coverage # V8 coverage with thresholds (frontend)
-npm run test:e2e          # needs `npm run build` first
+npm run test:e2e          # needs `npm run build` first (9 server-backed journeys)
+npm run build:pages       # seed snapshot + Vite static Pages bundle
+npm run test:e2e:pages    # 11 checks against the static Pages bundle
 npm run ci                # lint → typecheck → coverage tests → build
 ```
 
@@ -54,7 +58,7 @@ npm run ci                # lint → typecheck → coverage tests → build
 
 Test-first was strongest at the API/domain layer. Presentational polish was iterated through browser screenshots and E2E rather than pre-written CSS snapshots; after the 1.1.0 module split, the shared UI, login and printable record are now locked by 16 React Testing Library component tests too.
 
-## 3. Backend test matrix — 42 passing
+## 3. Backend test matrix — 49 passing
 
 | File | # | Coverage |
 |---|---:|---|
@@ -72,8 +76,10 @@ Additional backend files:
 |---|---:|---|
 | `openapi.test.ts` | 3 | OpenAPI 3.1 version/title/tags/security scheme; DTO refs and parameters; Swagger UI + YAML routes; protected paths still return 401 |
 | `unit-validation.test.ts` | 7 | Indian phone normalisation, email/slot edge cases, date/leap-year/birthday helpers, Validator issue collection, draft-vs-finalize payload boundaries, severity ranges and duplicate diagnoses |
+| `app-config.test.ts` | 4 | safe defaults, production/security env parsing, demo-mode inheritance, DB path resolution, `toAppConfig` |
+| `architecture.test.ts` | 3 | `@Module`/`@Controller`/`@Injectable` presence per domain, controllers contain no SQL/fs/env/DB token leaks (meta health exempt), typed `@Body()` models + DTO classes exist |
 
-The 32 integration tests remain the behavioural core; the 7 domain tests and 3 contract tests add fast unit feedback and lock Swagger to the real routes.
+The 32 integration tests remain the behavioural core; the 7 domain, 4 config, 3 MVC architecture and 3 contract tests add fast feedback, lock startup parsing, stop controllers drifting into SQL, and keep Swagger tied to the real routes.
 
 ## 4. Frontend logic matrix — 12 passing
 
@@ -120,6 +126,26 @@ The nine tests:
 
 Screenshots: `docs/screenshots/20-doctor-today.png` … `34-patients-mobile.png` (fresh E2E run), plus `01`–`16` from the manual visual pass.
 
+### 5.1 Static GitHub Pages demo E2E — 11 passing
+
+`playwright.demo.config.ts` builds nothing itself: run `npm run build:pages` first
+(CI does). It then starts `scripts/static-demo-server.mjs` and runs the **same
+9 cross-role journeys from `aarogya.spec.ts`**, with hash routes and a shared
+browser context so localStorage behaves like the server DB. Between tests the
+fixture clears only the session key; the database persists.
+
+`e2e/pages-demo.spec.ts` adds two Pages-only checks:
+
+- email/password login → draft edit → reload proves localStorage persistence →
+  Reset demo → login again proves the seed is restored; zero `/api` requests are
+  recorded;
+- wrong password is rejected, demo-role nurse login works, and the session
+  survives a page reload.
+
+The static run uses `E2E_SHOTS_DIR=/tmp/...` in CI/local verification so it does
+not overwrite the normal docs screenshots. The Next/Docker config explicitly
+excludes the Pages-only spec; the demo config includes both files.
+
 ## 6. Manual human-style review
 
 Performed in real Chrome against the production build; findings and fixes are in [USABILITY-REVIEW.md](USABILITY-REVIEW.md). Heuristics applied:
@@ -153,14 +179,15 @@ Performed in real Chrome against the production build; findings and fixes are in
 
 ## 8. Exit criteria
 
-- [x] Backend: **42/42** (32 integration + 7 unit + 3 OpenAPI), 0 skipped.
+- [x] Backend: **49/49** (32 integration + 7 unit + 4 config + 3 architecture + 3 OpenAPI), 0 skipped.
 - [x] Frontend: **28/28** (16 RTL component/UI + 12 logic), 0 skipped.
 - [x] V8 coverage thresholds pass for backend and frontend; CI uploads coverage artifacts.
 - [x] Browser E2E: **9/9**, 0 skipped, fresh DB.
+- [x] Static Pages demo E2E: **11/11**, 0 skipped (same 9 + 2 auth/persistence/reset checks).
 - [x] `npm run build`, `npm run typecheck`, `npm run lint` clean.
 - [x] Desktop screenshots, dark theme and 390px mobile overflow check.
 - [x] README, HLD, LLD, operations/CI docs updated to the NestJS + Next.js code.
-- [x] GitHub Pages static product tour live at https://njpandey.github.io/aarogya/ (built via Docker, deployed + smoke-tested by CI).
+- [x] GitHub Pages interactive demo live at https://njpandey.github.io/aarogya/ (Vite + browser-local sql.js/localStorage, built via Docker, deployed + smoke-tested by CI; legacy tour at `/tour/`).
 - [ ] Full-stack public URL: requires a container host account/secret not available in this environment. CI publishes the deployable GHCR image and ships an optional deploy workflow; the working local production demo is on `http://127.0.0.1:3000`.
 
 **Deliberately deferred (not claimed):** load/soak testing, formal WCAG/VPAT audit, penetration test, multi-clinic tenant switching, real SMS/WhatsApp delivery, offline-first conflict resolution, and native store apps. These are roadmap items, not present-day claims.

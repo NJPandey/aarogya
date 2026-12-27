@@ -12,7 +12,8 @@ handoffs, role-scoped privacy and a record that is ready to print.
 The web app is responsive and installable as a PWA; it is **not** a React Native
 app. The API-first design leaves room for a future native client.
 
-- **GitHub Pages product tour:** https://njpandey.github.io/aarogya/ — the real, tested screens in a static showcase (Pages cannot run the NestJS/SQLite server).
+- **GitHub Pages interactive demo:** https://njpandey.github.io/aarogya/ — the full app with a browser-local SQLite demo database, persistent sign-in and all six roles (no server needed; [how it works](docs/09-PAGES-DEMO.md)).
+- **Legacy static tour:** https://njpandey.github.io/aarogya/tour/ — the earlier screenshot walkthrough, still available.
 - **Repository:** https://github.com/NJPandey/aarogya
 - **Container image:** `ghcr.io/njpandey/aarogya:latest`
 
@@ -25,6 +26,8 @@ app. The API-first design leaves room for a future native client.
 > see [Delivery status](docs/07-DELIVERY-AND-OPERATIONS.md#1-delivery-status-27-dec-2026).
 > **Swagger UI:** http://127.0.0.1:3000/api/docs · **OpenAPI 3.1 JSON:**
 > http://127.0.0.1:3000/api/openapi.json (also YAML at `/api/openapi.yaml`).
+> The GitHub Pages demo keeps its SQLite data in this browser and has a
+> **Reset demo** control at the bottom of the screen.
 
 ---
 
@@ -139,13 +142,17 @@ SQLite  data/aarogya.db  (WAL, foreign keys, single-file backups)
 ## Project map
 
 ```
-backend/            NestJS API; src/{modules,shared,database,scripts}; test/ (7 files)
+backend/            NestJS API; src/{modules,config,shared,database,scripts}; test/ (9 files)
 frontend/           Next.js App Router; src/{app,components,lib}; tests/ (4 files incl. RTL)
-e2e/                Playwright serial cross-role journey (9 tests)
-scripts/            e2e-api.ts · start-prod.mjs · smoke.mjs
+  src/demo/          Vite Pages entry, HashRouter shims, browser-local API
+  vite.config.mts    static Pages build config
+e2e/                9 Next/Nest cross-role journeys + 2 static-Pages demo checks
+playwright.demo.config.ts · scripts/export-demo-db.ts · scripts/static-demo-server.mjs
+scripts/            e2e-api.ts · start-prod.mjs · smoke.mjs · check-versions.mjs
 docs/               PRD, stories, HLD, LLD, test strategy, design system, operations, screenshots
 .github/workflows/  ci-cd.yml · deploy.yml · release.yml
-pages/              static GitHub Pages product tour (real tested screens)
+.agents/            Antigravity rules + skills (API/MVC, Pages demo, release verification)
+pages/              legacy static product tour (now served at /tour/)
 Dockerfile · docker-compose.yml · .env.example · SECURITY.md · CHANGELOG.md
 data/ · backups/    gitignored runtime DB and backup copies
 ```
@@ -155,21 +162,25 @@ data/ · backups/    gitignored runtime DB and backup copies
 ```bash
 npm run lint         # ESLint (0 errors, 0 warnings)
 npm run typecheck    # Nest API + Next web
-npm run test:api     # 42 backend tests (7 unit + 3 OpenAPI + 32 integration)
+npm run test:api     # 49 backend tests (32 integration + 7 unit + 3 OpenAPI + 4 config + 3 layer checks)
 npm run test:web     # 28 frontend tests (12 logic + 16 RTL component/UI)
 npm test             # both
 npm run test:api:coverage   # V8 coverage with backend thresholds
 npm run test:web:coverage   # V8 coverage with frontend thresholds
 npm run test:e2e     # 9 Playwright browser journeys — build first
+npm run build:pages  # seed snapshot + Vite static Pages demo build
+npm run test:e2e:pages # 11 Playwright checks against the static Pages demo
 npm run ci           # lint → typecheck → coverage tests → build
 npm run smoke        # zero-dep health/auth smoke against a running server
 ```
 
-**Verified 27 Dec 2026:** backend **42/42**, frontend **28/28**, Playwright
-**9/9** (~41 s, fresh `data/e2e.db`, built API + built Next, Chromium), lint &
-typecheck clean, production build green (14 Next routes). Backend coverage is
-**92.9% statements / 79.2% branches / 98.5% functions / 94.7% lines**; frontend
-coverage (logic, shared UI, login, prescription sheet) is **73.8% / 69.0% /
+**Verified 27 Dec 2026:** backend **49/49**, frontend **28/28**, Playwright
+**9/9** (~41 s, fresh `data/e2e.db`, built API + built Next, Chromium) **plus
+11/11 against the static GitHub Pages bundle** (the same 9 journeys + 2 demo
+auth/persistence checks). Lint & typecheck clean, production build green
+(14 Next routes). Backend coverage is
+**93.1% statements / 79.0% branches / 99.2% functions / 94.9% lines**; frontend
+coverage (logic, shared UI, login, prescription sheet) is **73.9% / 68.9% /
 85.2% / 80.2%**. Both `test:*:coverage` commands enforce Spendwise-style
 thresholds (70% statements, 60% branches, 70% functions, 70% lines) and fail
 CI below them. E2E covers all six roles and the
@@ -194,11 +205,12 @@ in [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md) and
 modelled on Spendwise: lint, typecheck, production dependency audit + tracked
 secret/database check, backend unit/integration/OpenAPI tests with coverage,
 frontend logic + React Testing Library tests with coverage, Nest+Next build,
-Playwright E2E on a fresh DB, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
-`:sha` with a container smoke test, then on `main` a Docker-built static
-product tour is deployed to **GitHub Pages** and smoke-checked. Pages is a
-static showcase only; the NestJS API, SQLite data and full interactive workspace
-run from the Docker image.
+Playwright E2E on a fresh DB (9 journeys) **and against the static Pages demo
+(11 tests)**, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
+`:sha` with a container smoke test, then on `main` the Docker-built Vite demo
+is deployed to **GitHub Pages** and smoke-checked. The Pages demo reuses the
+real pages and Nest service classes with browser-local sql.js + localStorage;
+the secure multi-user server app still runs from the Docker image.
 
 [`deploy.yml`](.github/workflows/deploy.yml) is the optional environment-scoped
 host deploy hook (validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, waits for
@@ -206,7 +218,7 @@ health, runs authenticated smoke; fails loudly if not configured).
 [`release.yml`](.github/workflows/release.yml) creates tagged source releases
 with checksums. CI also enforces `npm run version:check`; the release workflow
 refuses a tag that does not equal `v<package.json version>`. Current release:
-**[1.1.0](CHANGELOG.md)**. Dependabot is enabled.
+**[1.2.0](CHANGELOG.md)**. Dependabot is enabled.
 
 See [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) for Docker, GHCR,
 Pages, deploy steps, rollback, backups, production checklist and troubleshooting.
@@ -223,7 +235,14 @@ Pages, deploy steps, rollback, backups, production checklist and troubleshooting
 | [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) | env, Docker, CI/CD, GHCR, deploy hook, backups, runbook |
 | [Usability review](docs/USABILITY-REVIEW.md) | what was inspected, what was fixed, what remains |
 | [Role audit — 27 Dec](docs/08-ROLE-AUDIT.md) | live-browser audit across all roles, three bugs fixed, regression evidence |
-| [Changelog](CHANGELOG.md) | semantic version history; current release **1.1.0** |
+| [Pages demo architecture](docs/09-PAGES-DEMO.md) | Vite build, sql.js adapter, localStorage lifecycle, demo auth boundary |
+| [Enterprise MVC guide](docs/10-ENTERPRISE-MVC.md) | Spring-Boot-style layer map, models/DTOs, config, SQLite choice, tests |
+| [Changelog](CHANGELOG.md) | semantic version history; current release **1.2.0** |
+
+**Agent customisations:** [AGENTS.md](AGENTS.md) is the always-loaded guide;
+`.agents/rules/` holds triggered architecture/Pages/release invariants and
+`.agents/skills/` holds step-by-step skills for API changes, the Pages demo and
+release verification (official Antigravity `.agents/` layout).
 
 ## Scope & non-claims
 

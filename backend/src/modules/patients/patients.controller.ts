@@ -51,7 +51,7 @@ export class PatientsController {
   @ApiCreatedResponse({ description: 'The new patient record with its allocated code.' })
   @ApiValidationError()
   @ApiConflictError('DUPLICATE_PHONE — details.existing lists matching patients.')
-  create(@Req() req: Request, @Body() body: unknown) {
+  create(@Req() req: Request, @Body() body: CreatePatientRequest) {
     return this.patients.create(req.auth!, body);
   }
 
