@@ -12,6 +12,12 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
+# ---- Stage: static GitHub Pages product tour ----
+# Kept in the same reproducible Docker build as the runnable image. GitHub
+# Pages hosts static files only; it cannot execute the NestJS API/SQLite app.
+FROM scratch AS pages-artifact
+COPY --from=build /app/pages /
+
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \

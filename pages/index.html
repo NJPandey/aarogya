@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="AarogyaOS — a calm, connected multi-role OPD and day-care workspace. Explore the static product tour of the tested NestJS + Next.js clinic app."
+    />
+    <meta name="theme-color" content="#123b34" />
+    <title>AarogyaOS — the calm OPD workspace</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="./" aria-label="AarogyaOS home">
+          <img src="assets/favicon.svg" width="38" height="38" alt="" />
+          <span>Aarogya<sup>OS</sup></span>
+        </a>
+        <nav aria-label="Primary">
+          <a href="#tour">Product tour</a>
+          <a href="#loop">How it flows</a>
+          <a href="#run">Run it</a>
+          <a class="nav-github" href="https://github.com/NJPandey/aarogya">GitHub <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">The calm OPD workspace</p>
+            <h1>Every patient’s story, <em>ready when you are.</em></h1>
+            <p class="lede">
+              One quiet, connected place for the doctor’s morning, the front
+              desk’s queue, the lab’s last result and the pharmacy’s next
+              dispense.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-gold" href="#tour">Explore the product tour</a>
+              <a class="button button-ghost" href="#run">Run the full app</a>
+            </div>
+            <ul class="hero-stats" aria-label="At a glance">
+              <li><strong>6</strong><span>role lanes</span></li>
+              <li><strong>1</strong><span>patient timeline</span></li>
+              <li><strong>9</strong><span>Playwright journeys</span></li>
+            </ul>
+          </div>
+
+          <figure class="browser-frame">
+            <div class="browser-bar" aria-hidden="true">
+              <span></span><span></span><span></span>
+              <small>Doctor · Today’s OPD</small>
+            </div>
+            <img
+              src="assets/doctor-today.webp"
+              alt="AarogyaOS Doctor Today screen showing the live OPD queue, token numbers, patient flags and results ready."
+              width="1200"
+              height="1245"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <aside class="pages-note" aria-label="About this deployment">
+        <div class="wrap pages-note-inner">
+          <p>
+            <strong>GitHub Pages product tour.</strong> Pages hosts static files
+            only. The full NestJS + SQLite app runs from the Docker image; every
+            screen below is from the real, tested production build.
+          </p>
+          <a href="#run">Run the full app <span aria-hidden="true">→</span></a>
+        </div>
+      </aside>
+
+      <section class="section" id="tour">
+        <div class="wrap">
+          <header class="section-head">
+            <p class="eyebrow">One workspace, six lanes</p>
+            <h2>Walk the OPD floor.</h2>
+            <p>
+              Choose a role to see how the same patient story moves through the
+              clinic — with the right privacy boundary at every desk.
+            </p>
+          </header>
+
+          <div class="role-tabs" role="tablist" aria-label="Choose a role to preview">
+            <button role="tab" id="tab-doctor" aria-controls="panel-doctor" aria-selected="true" class="is-active">Doctor</button>
+            <button role="tab" id="tab-reception" aria-controls="panel-reception" aria-selected="false" tabindex="-1">Reception</button>
+            <button role="tab" id="tab-nurse" aria-controls="panel-nurse" aria-selected="false" tabindex="-1">Day-care nurse</button>
+            <button role="tab" id="tab-pharmacist" aria-controls="panel-pharmacist" aria-selected="false" tabindex="-1">Pharmacist</button>
+            <button role="tab" id="tab-lab" aria-controls="panel-lab" aria-selected="false" tabindex="-1">Lab reporter</button>
+            <button role="tab" id="tab-admin" aria-controls="panel-admin" aria-selected="false" tabindex="-1">Platform admin</button>
+          </div>
+
+          <div class="shot-shell">
+            <div class="shot-topline" aria-hidden="true">
+              <span class="traffic"><i></i><i></i><i></i></span>
+              <span>Actual production build · 27 Dec 2026</span>
+            </div>
+
+            <figure class="shot-panel" id="panel-doctor" role="tabpanel" aria-labelledby="tab-doctor">
+              <img src="assets/doctor-today.webp" alt="Doctor Today dashboard with the OPD queue, token numbers and results ready." width="1200" height="1245" loading="lazy" />
+              <figcaption>
+                <span class="shot-tag">01 · Doctor</span>
+                <h3>Today, at a glance.</h3>
+                <p>Tokens, allergies, queue states and results ready in one place — start or continue a consultation in a click.</p>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" id="panel-reception" role="tabpanel" aria-labelledby="tab-reception" hidden>
+              <img src="assets/reception.webp" alt="Reception appointment board with patient tokens, doctor names and check-in buttons." width="1200" height="1302" loading="lazy" />
+              <figcaption>
+                <span class="shot-tag">02 · Reception</span>
+                <h3>Front desk, in flow.</h3>
+                <p>Book 15-minute slots, register walk-ins, check in and cancel — all from one date-aware appointment board.</p>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" id="panel-nurse" role="tabpanel" aria-labelledby="tab-nurse" hidden>
+              <img src="assets/daycare.webp" alt="Nurse day-care session showing the doctor plan, vitals, observations and completion state." width="1200" height="1072" loading="lazy" />
+              <figcaption>
+                <span class="shot-tag">03 · Day-care nurse</span>
+                <h3>Day care, in hand.</h3>
+                <p>Read the finalized doctor plan, record baseline vitals and observations, then start and lock care.</p>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" id="panel-pharmacist" role="tabpanel" aria-labelledby="tab-pharmacist" hidden>
+              <img src="assets/pharmacy.webp" alt="Pharmacy prescription drawer showing the patient, diagnosis, medicines and dispensing action." width="1000" height="694" loading="lazy" />
+              <figcaption>
+                <span class="shot-tag">04 · Pharmacist</span>
+                <h3>Prescriptions, ready to dispense.</h3>
+                <p>Diagnosis-linked prescriptions, stock-aware lines and a transactional dispense that always matches the shelf.</p>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" id="panel-lab" role="tabpanel" aria-labelledby="tab-lab" hidden>
+              <img src="assets/lab.webp" alt="Lab worklist showing collect, process and result states with a released HbA1c result." width="950" height="2120" loading="lazy" />
+              <figcaption>
+                <span class="shot-tag">05 · Lab reporter</span>
+                <h3>Samples in, answers out.</h3>
+                <p>An urgent-aware worklist: collect → process → release, with result flags and a notification to the treating doctor.</p>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" id="panel-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+              <img src="assets/admin.webp" alt="Admin overview with the clinic plan, seat usage, appointment rhythm chart and recent audit activity." width="1200" height="1003" loading="lazy" />
+              <figcaption>
+                <span class="shot-tag">06 · Platform admin</span>
+                <h3>Run the clinic with confidence.</h3>
+                <p>Plan, seats, 7-day rhythm, team access and an audit trail — without access to private clinical records.</p>
+              </figcaption>
+            </figure>
+          </div>
+          <p class="shot-note">Screenshots are from the seeded synthetic clinic. No real patient data appears here.</p>
+        </div>
+      </section>
+
+      <section class="section section-dark" id="loop">
+        <div class="wrap">
+          <header class="section-head">
+            <p class="eyebrow">The closed loop</p>
+            <h2>One decision, every hand ready.</h2>
+            <p>Finalizing a consultation atomically fans out prescriptions, investigations and day-care instructions — and notifications land in the right lane.</p>
+          </header>
+          <ol class="loop-grid">
+            <li>
+              <span class="loop-num">01</span>
+              <h3>Reception books</h3>
+              <p>Patient registered, slot reserved, token issued, check-in visible to the doctor.</p>
+            </li>
+            <li>
+              <span class="loop-num">02</span>
+              <h3>Doctor decides</h3>
+              <p>History, vitals, diagnoses, medicines and a plan — autosaved, then locked on finalize.</p>
+            </li>
+            <li>
+              <span class="loop-num">03</span>
+              <h3>Lab answers</h3>
+              <p>Order → collect → process → release. The doctor gets a deep link to the labs tab.</p>
+            </li>
+            <li>
+              <span class="loop-num">04</span>
+              <h3>Pharmacy dispenses</h3>
+              <p>One transaction: stock decrements, the dispense is recorded once, shortages roll back.</p>
+            </li>
+            <li>
+              <span class="loop-num">05</span>
+              <h3>Nursing completes</h3>
+              <p>Day-care vitals and observations follow the finalized plan; completion locks the record.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap feature-split">
+          <div>
+            <p class="eyebrow">Inside the consultation</p>
+            <h2>Written in the order a doctor thinks.</h2>
+            <p class="body-large">
+              “What brings them in?” → “What do you think is going on?” →
+              “What will help, and what will you give?” → “What happens after
+              they leave?”
+            </p>
+            <ul class="check-list">
+              <li>Previous visit as context — never silently copied</li>
+              <li>Vitals with live BMI, diagnosis search, investigations and orders</li>
+              <li>Autosaved draft that survives a refresh, with clear review blockers</li>
+              <li>Atomic finalize; finalized records are read-only</li>
+            </ul>
+            <a class="text-link" href="https://github.com/NJPandey/aarogya/blob/main/docs/08-ROLE-AUDIT.md">Read the live role audit <span aria-hidden="true">↗</span></a>
+          </div>
+          <figure class="framed-shot">
+            <img src="assets/consultation.webp" alt="Consultation workspace showing history, vitals, diagnosis, investigations, medicines and lifestyle plan sections." width="1000" height="2103" loading="lazy" />
+          </figure>
+        </div>
+      </section>
+
+      <section class="section section-soft">
+        <div class="wrap feature-split feature-split-reverse">
+          <figure class="framed-shot prescription-shot">
+            <img src="assets/prescription.webp" alt="Print-ready prescription sheet for Sunita Verma with clinic header, allergy banner, diagnosis, vitals, medicine table, investigations and follow-up." width="1200" height="1012" loading="lazy" />
+            <figcaption>Print-ready A4 · shared by review modal and print view</figcaption>
+          </figure>
+          <div>
+            <p class="eyebrow">The paper, without the paperwork</p>
+            <h2>A prescription you’d be glad to hand over.</h2>
+            <p class="body-large">
+              The same structured record becomes the review preview and the
+              printed plan: allergy strip, diagnosis codes, vitals, medicine
+              table, investigations, lifestyle and follow-up.
+            </p>
+            <div class="chips">
+              <span>Print-optimised</span><span>Allergy flag</span><span>Repeatable handoff</span><span>No paper files</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap trust-grid">
+          <div class="trust-copy">
+            <p class="eyebrow">Private by design</p>
+            <h2>Every role gets its own keys.</h2>
+            <p class="body-large">Reception sees demographics and appointments — never clinical notes. Admin sees plan, team and audit — never diagnoses or prescriptions. The API enforces it.</p>
+          </div>
+          <ul class="trust-cards">
+            <li><strong>Server-enforced RBAC</strong><span>Global auth + role guards; ownership checks in services.</span></li>
+            <li><strong>Auditable actions</strong><span>Finalize, dispense, result release, staff changes — without clinical narrative.</span></li>
+            <li><strong>Revocable sessions</strong><span>HttpOnly, hashed server-side sessions; deactivation ends access.</span></li>
+            <li><strong>Local-first data</strong><span>One SQLite file, WAL, transactional handoffs, WAL-safe backup.</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section section-soft" id="run">
+        <div class="wrap run-grid">
+          <div>
+            <p class="eyebrow">Run the full app</p>
+            <h2>The whole clinic, on your own machine.</h2>
+            <p class="body-large">The interactive workspace needs a server for the NestJS API and its SQLite data. Use Node 24, or run the published container.</p>
+            <ul class="cred-list">
+              <li><span>Web</span><a href="http://127.0.0.1:3000/login">http://127.0.0.1:3000</a></li>
+              <li><span>API health</span><code>:8787/api/health</code></li>
+              <li><span>Demo password</span><code>Aarogya@2026</code> <small>all seeded accounts</small></li>
+            </ul>
+            <p class="small">
+              Full setup, environment variables, production checklist and
+              backup runbook:
+              <a href="https://github.com/NJPandey/aarogya/blob/main/docs/07-DELIVERY-AND-OPERATIONS.md">Delivery &amp; operations ↗</a>
+            </p>
+          </div>
+          <div class="terminal" role="group" aria-label="Commands to run the app">
+            <div class="terminal-bar" aria-hidden="true"><span></span><span></span><span></span><small>terminal</small></div>
+            <div class="terminal-body">
+              <p class="terminal-label">From a checkout · Node 24</p>
+              <pre><code><span class="prompt">$</span> npm ci
+<span class="prompt">$</span> npm run build
+<span class="prompt">$</span> npm start</code></pre>
+              <p class="terminal-label">or the production container</p>
+              <pre><code><span class="prompt">$</span> docker compose up --build</code></pre>
+              <p class="terminal-note">The image is published to GHCR as <code>ghcr.io/njpandey/aarogya:latest</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap proof-strip" aria-label="Verification summary">
+          <div><strong>32</strong><span>API integration tests</span></div>
+          <div><strong>12</strong><span>frontend logic tests</span></div>
+          <div><strong>9</strong><span>Playwright journeys</span></div>
+          <div><strong>10/10</strong><span>CI jobs · Docker · Pages</span></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="brand footer-brand">
+          <img src="assets/favicon.svg" width="32" height="32" alt="" />
+          <span>Aarogya<sup>OS</sup></span>
+        </div>
+        <p>Aarogya OPD &amp; Day Care · Jabalpur · Synthetic demo data · Built for calm OPDs.</p>
+        <p class="footer-links">
+          <a href="https://github.com/NJPandey/aarogya">GitHub</a>
+          <a href="https://github.com/NJPandey/aarogya/blob/main/README.md">README</a>
+          <a href="https://github.com/NJPandey/aarogya/blob/main/docs/03-HLD.md">Architecture</a>
+        </p>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>

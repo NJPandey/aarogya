@@ -11,13 +11,17 @@
 |---|---|
 | Local production build | **Running and verified** — `http://127.0.0.1:3000` (Next + Nest, seeded demo DB) |
 | Server typecheck / lint / unit + API tests / browser E2E | **Green** — 32 API + 12 web + 9 Playwright tests |
-| Source repo + GitHub Actions | Private [NJPandey/anjani-workspace](https://github.com/NJPandey/anjani-workspace); CI run [52066452218](https://github.com/NJPandey/anjani-workspace/actions/runs/52066452218) — all **8/8 jobs green** |
-| GHCR container image | `ghcr.io/njpandey/anjani-workspace:latest` + `:<git-sha>`; built and container-smoke-tested in the **8/8 green** CI run above |
-| Public live URL | **Not provisioned.** No cloud/hosting account credentials were available in this environment. The optional deploy workflow is ready and fails loudly until `DEPLOY_HOOK_URL` + `PRODUCTION_URL` are set. |
+| Source repo + GitHub Actions | Public [NJPandey/aarogya](https://github.com/NJPandey/aarogya) · [Actions](https://github.com/NJPandey/aarogya/actions) — **10-job** CI/CD pipeline (lint → tests → build → E2E → Docker/GHCR → Pages) |
+| GHCR container image | `ghcr.io/njpandey/aarogya:latest` + `:<git-sha>`; built and container-smoke-tested by the workflow |
+| GitHub Pages product tour | **Live:** https://njpandey.github.io/aarogya/ — a static tour of the real screened UI, built in the Docker `pages-artifact` stage and deployed by `deploy-pages` |
+| Full-stack public URL | **Not provisioned.** A GitHub Pages site cannot run the NestJS API or SQLite; the optional deploy workflow waits for `DEPLOY_HOOK_URL` + `PRODUCTION_URL` on a container host. Local production build is verified at `:3000`. |
 
-This is deliberately honest: a workflow cannot conjure a host account. Everything
-needed to go live — a tested OCI image, a demo/production bootstrap path, a
-deploy hook workflow, smoke scripts and this runbook — is in the repository.
+**Pages is a static showcase, not the live clinic backend.** This mirrors the
+Spendwise setup: CI builds a reproducible Docker Pages artifact for the public
+walkthrough while the runnable NestJS + Next.js + SQLite image goes to GHCR.
+Turning the `deploy.yml` host hook on is the one remaining step for a full-stack
+public URL; no hosting account credentials were available in the build
+environment.
 
 ## 2. Runtime
 
@@ -129,12 +133,14 @@ without TLS; place Caddy/Nginx (or the host's TLS proxy) in front.
 
 ### 5.2 Image details
 
-`Dockerfile` is a two-stage build:
+`Dockerfile` is a three-target build:
 
 1. `node:24-bookworm-slim` + `npm ci` + `npm run build` (Nest `tsc` + Next build);
 2. same base + production deps only + built API/Next/public assets + scripts;
    non-root `node` user, writable `/app/data` volume, `EXPOSE 3000`,
    `HEALTHCHECK` using Node's built-in `fetch` on `/api/health`.
+3. `pages-artifact` (from `scratch`) copies only the static `pages/` product
+   tour; CI builds this via Buildx and uploads it with `upload-pages-artifact`.
 
 Runtime defaults are production-safe (`NODE_ENV=production`, `SEED_DEMO=false`,
 `DEMO_MODE=false`, `API_HOST=0.0.0.0`, `DB_PATH=/app/data/aarogya.db`). Compose
@@ -142,7 +148,7 @@ explicitly opts into demo for local exploration. The runtime does **not** need
 TypeScript/tsx; `next.config.mjs` is plain ESM to avoid a dev-only config loader.
 
 The image name built locally is `aarogya-os:local`. CI publishes
-`ghcr.io/njpandey/anjani-workspace:latest` and `:<git-sha>` on `main`.
+`ghcr.io/njpandey/aarogya:latest` and `:<git-sha>` on `main`.
 
 ### 5.3 Hosting notes (Render, Railway, Fly.io, VPS, ECS)
 
@@ -158,11 +164,37 @@ works:
 - **Replicas:** run **one** replica with SQLite. Multi-replica requires moving to
   Postgres (the schema is `clinic_id`-ready, but no Postgres adapter is included in v1).
 - **Start command:** the image default (`node scripts/start-prod.mjs`) — no custom shell needed.
-- **Do not use static hosting** for this app (API, cookies, SQLite all need a server).
+- **Do not use static hosting** for the full app (API, cookies, SQLite all need
+  a server). The separate GitHub Pages site is clearly labelled as a static
+  product tour; it is not the clinic application.
 
-No provider account credentials existed in the build environment, so no live
-URL is claimed. The optional deploy workflow is the hook for whichever host you
-choose.
+No provider account credentials existed in the build environment, so a public
+full-stack URL is not claimed. The optional deploy workflow is the hook for
+whichever container host you choose.
+
+### 5.4 GitHub Pages product tour (static)
+
+**Live:** https://njpandey.github.io/aarogya/
+
+GitHub Pages cannot execute Node.js, Next.js SSR or SQLite. The public site is
+therefore a dependency-free static product tour (`pages/`): real screenshots
+from the tested build, role tabs, the closed-loop story, run instructions and
+links back to the repo. It is honest about the boundary in a note at the top.
+
+CI builds it inside the same Dockerfile:
+
+```bash
+docker buildx build --target pages-artifact --output type=local,dest=pages-out .
+```
+
+The workflow uploads that output with `actions/upload-pages-artifact@v5`, then
+`deploy-pages@v5` publishes it with `pages: write`/`id-token: write`; a final
+job curls the public Pages URL and checks for `AarogyaOS`. The site uses relative
+asset URLs so it works under the `/aarogya/` repository base path. The Pages
+source is set to **GitHub Actions** in the repository settings.
+
+For the full interactive clinic, run the Docker image or the local commands in
+§5.1. The static tour deliberately does not pretend to provide a working API.
 
 ## 6. CI/CD (GitHub Actions)
 
@@ -170,7 +202,7 @@ Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 API tests (32) → 5 web tests (12) → 6 Nest+Next production build + artifact → 7 Playwright E2E against a freshly seeded DB (9 journeys, Chromium) → 8 on `main`: GHCR build/push `latest` + `<sha>` and **smoke-test the published container** (`/api/health` + demo-doctor authenticated read) |
+| `ci-cd.yml` | PR / push to `main` / manual | 1 lint → 2 typecheck → 3 production dependency audit + tracked-secret/db check → 4 API tests (32) → 5 web tests (12) → 6 Nest+Next production build + Pages bundle in Docker → 7 Playwright E2E against a freshly seeded DB (9 journeys, Chromium) → 8 on `main`: GHCR build/push `latest` + `<sha>` and smoke-test the published container → 9 deploy the Docker-built static tour to GitHub Pages → 10 curl-smoke the live Pages URL |
 | `deploy.yml` | manual `workflow_dispatch` | environment `production`: validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, calls the host deploy hook, polls `/api/health` up to 10 min, runs `scripts/smoke.mjs` |
 | `release.yml` | tag `v*` | lint/typecheck/tests/build, source tarball + SHA-256, GitHub Release notes |
 

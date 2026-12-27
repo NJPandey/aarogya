@@ -12,13 +12,17 @@ handoffs, role-scoped privacy and a record that is ready to print.
 The web app is responsive and installable as a PWA; it is **not** a React Native
 app. The API-first design leaves room for a future native client.
 
+- **GitHub Pages product tour:** https://njpandey.github.io/aarogya/ — the real, tested screens in a static showcase (Pages cannot run the NestJS/SQLite server).
+- **Repository:** https://github.com/NJPandey/aarogya
+- **Container image:** `ghcr.io/njpandey/aarogya:latest`
+
 [![Doctor Today](docs/screenshots/20-doctor-today.png)](docs/screenshots/20-doctor-today.png)
 
 > **Local demo:** [http://127.0.0.1:3000](http://127.0.0.1:3000) when the
 > production server is running (`npm run build && npm start`). All synthetic demo
 > accounts use password **`Aarogya@2026`**; the login page has one-click role
-> tiles. The remote deployment path is ready — see
-> [Delivery status](docs/07-DELIVERY-AND-OPERATIONS.md#1-delivery-status-27-dec-2026).
+> tiles. The full-stack remote deployment hook is ready for a container host —
+> see [Delivery status](docs/07-DELIVERY-AND-OPERATIONS.md#1-delivery-status-27-dec-2026).
 
 ---
 
@@ -140,6 +144,7 @@ e2e/                Playwright serial cross-role journey (9 tests)
 scripts/            e2e-api.ts · start-prod.mjs · smoke.mjs
 docs/               PRD, stories, HLD, LLD, test strategy, design system, operations, screenshots
 .github/workflows/  ci-cd.yml · deploy.yml · release.yml
+pages/              static GitHub Pages product tour (real tested screens)
 Dockerfile · docker-compose.yml · .env.example · SECURITY.md
 data/ · backups/    gitignored runtime DB and backup copies
 ```
@@ -175,22 +180,23 @@ in [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md) and
 
 ### CI/CD
 
-[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs lint,
-typecheck, production dependency audit, a tracked secret/database check, API
-tests, web tests, build, Playwright E2E against a fresh DB, then on `main`
-publishes `ghcr.io/<owner>/<repo>:latest` + `:<git-sha>` and smoke-tests the
-published container. [`deploy.yml`](.github/workflows/deploy.yml) is the optional
-environment-scoped host deploy hook (validates `DEPLOY_HOOK_URL` +
-`PRODUCTION_URL`, waits for health, runs authenticated smoke; fails loudly if
-not configured). [`release.yml`](.github/workflows/release.yml) creates tagged
-source releases with checksums. Dependabot is enabled.
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) has **10 jobs**,
+modelled on Spendwise: lint, typecheck, production dependency audit + tracked
+secret/database check, API tests, web tests, Nest+Next build, Playwright E2E on
+a fresh DB, Docker image build/push to `ghcr.io/njpandey/aarogya:latest` +
+`:sha` with a container smoke test, then on `main` a Docker-built static
+product tour is deployed to **GitHub Pages** and smoke-checked. Pages is a
+static showcase only; the NestJS API, SQLite data and full interactive workspace
+run from the Docker image.
 
-**Honest deployment status:** local production demo verified in this environment;
-no cloud host credentials were available, so a public live URL is not claimed.
-The image, workflow and runbook are ready for Render/Railway/Fly/VPS with a
-persistent `/app/data` volume. See
-[Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) for Docker, GHCR,
-deploy steps, rollback, backups, production checklist and troubleshooting.
+[`deploy.yml`](.github/workflows/deploy.yml) is the optional environment-scoped
+host deploy hook (validates `DEPLOY_HOOK_URL` + `PRODUCTION_URL`, waits for
+health, runs authenticated smoke; fails loudly if not configured).
+[`release.yml`](.github/workflows/release.yml) creates tagged source releases
+with checksums. Dependabot is enabled.
+
+See [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) for Docker, GHCR,
+Pages, deploy steps, rollback, backups, production checklist and troubleshooting.
 
 ## Docs
 
