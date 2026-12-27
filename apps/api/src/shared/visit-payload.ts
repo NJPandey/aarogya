@@ -141,7 +141,9 @@ export function parseDraftPayload(
       defaultValue: null,
     }),
   };
-  if ((vitals.bpSystolic === null) !== (vitals.bpDiastolic === null)) {
+  // A draft can hold a half-entered BP pair while the clinician moves between
+  // the two fields; finalization must never accept an incomplete pair.
+  if (opts.finalize && (vitals.bpSystolic === null) !== (vitals.bpDiastolic === null)) {
     v.issue('vitals.bpDiastolic', 'Enter both systolic and diastolic blood pressure.');
   }
 
@@ -181,11 +183,31 @@ export function parseDraftPayload(
       v.issue(`medicines[${i}]`, 'Each medicine must be an object.');
       return;
     }
-    const drugName = v.str(item.drugName, `medicines[${i}].drugName`, { min: 2, max: 120 });
-    const strength = v.str(item.strength, `medicines[${i}].strength`, { max: 60 });
+    // Drafts are allowed to contain an in-progress medicine row: clicking
+    // "Add medicine" must not make autosave fail before the doctor can type.
+    // Finalization requires every medicine line to be complete.
+    const draftOptional = !opts.finalize;
+    const drugName = v.str(item.drugName, `medicines[${i}].drugName`, {
+      min: opts.finalize ? 2 : 0,
+      max: 120,
+      optional: draftOptional,
+    });
+    const strength = v.str(item.strength, `medicines[${i}].strength`, {
+      min: opts.finalize ? 1 : 0,
+      max: 60,
+      optional: draftOptional,
+    });
     const form = v.str(item.form, `medicines[${i}].form`, { optional: true, max: 30, defaultValue: 'Tablet' });
-    const dose = v.str(item.dose, `medicines[${i}].dose`, { max: 80 });
-    const frequency = v.str(item.frequency, `medicines[${i}].frequency`, { max: 80 });
+    const dose = v.str(item.dose, `medicines[${i}].dose`, {
+      min: opts.finalize ? 1 : 0,
+      max: 80,
+      optional: draftOptional,
+    });
+    const frequency = v.str(item.frequency, `medicines[${i}].frequency`, {
+      min: opts.finalize ? 1 : 0,
+      max: 80,
+      optional: draftOptional,
+    });
     const timing = v.str(item.timing, `medicines[${i}].timing`, { optional: true, max: 40, defaultValue: '' });
     const durationDays = v.num(item.durationDays, `medicines[${i}].durationDays`, {
       integer: true,

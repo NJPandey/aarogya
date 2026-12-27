@@ -252,6 +252,15 @@ function CommandPalette({
     setSelected(0);
   }, [q, open]);
 
+  useEffect(() => {
+    // Esc / backdrop close is a cancel: don't resurrect the old query when the
+    // palette is reopened. Successful navigation still clears via go().
+    if (!open) {
+      setQ('');
+      setSelected(0);
+    }
+  }, [open]);
+
   const search = useQuery({
     queryKey: ['search', debounced, role],
     queryFn: () =>

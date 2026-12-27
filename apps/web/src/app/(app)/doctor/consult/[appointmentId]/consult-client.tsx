@@ -591,6 +591,11 @@ export function ConsultClient({ appointmentId }: { appointmentId: string }) {
   const blockers: string[] = [];
   if (!form.chiefComplaint.trim()) blockers.push('Add the chief complaint.');
   if (form.diagnoses.length === 0) blockers.push('Add at least one diagnosis.');
+  if (
+    (form.vitals.bpSystolic.trim().length > 0) !== (form.vitals.bpDiastolic.trim().length > 0)
+  ) {
+    blockers.push('Enter both systolic and diastolic blood pressure.');
+  }
   form.medicines.forEach((medicine, index) => {
     if (
       !medicine.drugName.trim() ||

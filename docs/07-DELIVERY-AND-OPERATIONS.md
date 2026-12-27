@@ -189,7 +189,7 @@ report/screens and test-results (always). Artifacts expire in 3–14 days.
      `apps/api/dist/main.js` on `:8787` with `SEED_DEMO=true`, `DEMO_MODE=true`,
      `COOKIE_SECURE=false`;
    - `next start -p 3100` → `/api` rewrites to `:8787`.
-3. The serial journey (all 6 roles) runs in ~31 s. Server logs are piped on failure.
+3. The serial journey (all 6 roles) runs in ~41 s. Server logs are piped on failure.
 
 `npm run build` must precede E2E because the webserver uses compiled API + `.next`.
 

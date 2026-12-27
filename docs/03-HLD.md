@@ -1,7 +1,7 @@
 # AarogyaOS — High-Level Design (HLD)
 
 **Version:** 1.1 (NestJS + Next.js delivery)  
-**Companions:** [PRD](01-PRD.md) · [User stories](02-USER-STORIES.md) · [LLD](04-LLD.md) · [Test strategy](05-TEST-STRATEGY.md) · [Design system](06-DESIGN-SYSTEM.md) · [Delivery & CI/CD](07-DELIVERY-AND-OPERATIONS.md)
+**Companions:** [PRD](01-PRD.md) · [User stories](02-USER-STORIES.md) · [LLD](04-LLD.md) · [Test strategy](05-TEST-STRATEGY.md) · [Design system](06-DESIGN-SYSTEM.md) · [Delivery & CI/CD](07-DELIVERY-AND-OPERATIONS.md) · [Role audit](08-ROLE-AUDIT.md)
 
 ---
 

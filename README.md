@@ -156,13 +156,18 @@ npm run smoke        # zero-dep health/auth smoke against a running server
 ```
 
 **Verified 27 Dec 2026:** API **32/32**, web **12/12**, Playwright **9/9**
-(~31 s, fresh `data/e2e.db`, built API + built Next, Chromium), lint & typecheck
+(~41 s, fresh `data/e2e.db`, built API + built Next, Chromium), lint & typecheck
 clean, production build green (14 Next routes). E2E covers all six roles and the
 closed loop: doctor finalize → lab collect/process/release → doctor notification
 → patient labs, pharmacy dispense + stock math + restock, nurse plan/vitals/
 start/complete, reception check-in/cancel/registration/slot booking + privacy,
 admin staff add/pause/restore/audit + forbidden clinical route, command palette,
 dark theme persistence, and 390×844 mobile with no horizontal overflow.
+
+The follow-up **live Chrome role audit** (27 Dec) added regression checks for
+in-progress autosave (blank medicine row / half-entered BP) and command-palette
+cancel state, and repaired three real bugs it found — full reproduction and
+coverage in [docs/08-ROLE-AUDIT.md](docs/08-ROLE-AUDIT.md).
 
 The full matrix, actual failures found during visual QA, and fixes are recorded
 in [docs/05-TEST-STRATEGY.md](docs/05-TEST-STRATEGY.md) and
@@ -198,6 +203,7 @@ deploy steps, rollback, backups, production checklist and troubleshooting.
 | [Design system](docs/06-DESIGN-SYSTEM.md) | tokens, type, components, accessibility, print |
 | [Delivery & operations](docs/07-DELIVERY-AND-OPERATIONS.md) | env, Docker, CI/CD, GHCR, deploy hook, backups, runbook |
 | [Usability review](docs/USABILITY-REVIEW.md) | what was inspected, what was fixed, what remains |
+| [Role audit — 27 Dec](docs/08-ROLE-AUDIT.md) | live-browser audit across all roles, three bugs fixed, regression evidence |
 
 ## Scope & non-claims
 

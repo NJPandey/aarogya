@@ -70,7 +70,7 @@ describe('doctor overview and consultation lifecycle', () => {
     );
   });
 
-  it('saves a complete draft, computes BMI, persists it, and rejects invalid drafts', async () => {
+  it('saves complete and in-progress drafts, computes BMI, and rejects invalid values', async () => {
     const { app, today } = await makeWorld();
     const doctor = await loginAs(app, 'doctor');
     const { visit } = await startConsultFor(doctor, 'Sunita Verma');
@@ -122,10 +122,6 @@ describe('doctor overview and consultation lifecycle', () => {
       ],
       ['out-of-range vitals', { ...payload, vitals: { ...payload.vitals, spo2: 12 } }],
       ['follow-up before visit', { ...payload, followUpDate: addDays(today, -2) }],
-      [
-        'medicine missing dose',
-        { ...payload, medicines: [{ ...payload.medicines[0], dose: '' }] },
-      ],
       ['zero quantity', { ...payload, medicines: [{ ...payload.medicines[0], quantity: 0 }] }],
       ['bad severity', { ...payload, severity: 11 }],
     ];
@@ -139,6 +135,30 @@ describe('doctor overview and consultation lifecycle', () => {
     const afterInvalid = await doctor.get(`/api/visits/${visit.id}`);
     expect(afterInvalid.body.visit.chiefComplaint).toBe('');
     expect(afterInvalid.body.visit.diagnoses).toEqual([]);
+
+    // Clicking "Add medicine" creates an empty row and entering systolic before
+    // diastolic is a normal mid-typing state. Autosave must keep both rather
+    // than flashing "Couldn't save"; finalize still rejects them (next test).
+    const inProgress = await doctor.put(`/api/visits/${visit.id}`).send({
+      ...payload,
+      chiefComplaint: '',
+      diagnoses: [],
+      labOrders: [],
+      planItems: [],
+      vitals: { ...payload.vitals, bpDiastolic: null },
+      medicines: [
+        { ...payload.medicines[0], drugName: '', strength: '', dose: '', frequency: '' },
+      ],
+    });
+    expect(inProgress.status, JSON.stringify(inProgress.body)).toBe(200);
+    expect(inProgress.body.visit.vitals.bpSystolic).toBe(132);
+    expect(inProgress.body.visit.vitals.bpDiastolic).toBeNull();
+    expect(inProgress.body.visit.medicines[0]).toMatchObject({
+      drugName: '',
+      strength: '',
+      dose: '',
+      frequency: '',
+    });
   });
 
   it('finalizes atomically, fans out handoffs, completes the appointment and locks the record', async () => {
@@ -155,6 +175,20 @@ describe('doctor overview and consultation lifecycle', () => {
       .send(makeDraft({ diagnoses: [] }));
     expect(incomplete.status).toBe(400);
     expect(incomplete.body.error.code).toBe('VALIDATION_ERROR');
+    expect((await doctor.get(`/api/visits/${visit.id}`)).body.visit.status).toBe('draft');
+
+    const invalidBase = makeDraft();
+    const incompleteVitals = await doctor
+      .post(`/api/visits/${visit.id}/finalize`)
+      .send({ ...invalidBase, vitals: { ...invalidBase.vitals, bpDiastolic: null } });
+    expect(incompleteVitals.status).toBe(400);
+    expect(incompleteVitals.body.error.code).toBe('VALIDATION_ERROR');
+
+    const incompleteMedicine = await doctor
+      .post(`/api/visits/${visit.id}/finalize`)
+      .send({ ...invalidBase, medicines: [{ ...invalidBase.medicines[0], dose: '' }] });
+    expect(incompleteMedicine.status).toBe(400);
+    expect(incompleteMedicine.body.error.code).toBe('VALIDATION_ERROR');
     expect((await doctor.get(`/api/visits/${visit.id}`)).body.visit.status).toBe('draft');
 
     const payload = makeDraft();

@@ -8,7 +8,7 @@
 |---|---|
 | API integration tests (`npm run test:api`) | **32 passed** across 5 files |
 | Frontend tests (`npm run test:web`) | **12 passed** across 1 file |
-| Playwright E2E (`npm run test:e2e`) | **9 passed**, 0 skipped, 1 worker, ~31 s |
+| Playwright E2E (`npm run test:e2e`) | **9 passed**, 0 skipped, 1 worker, ~41 s (extended after live-browser audit) |
 | TypeScript (`npm run typecheck`) | passed (API + web) |
 | ESLint (`npm run lint`) | passed, 0 warnings |
 | Production build (`npm run build`) | passed — 14 Next routes, Nest `dist/main.js` |
@@ -80,14 +80,14 @@ Spec: `e2e/aarogya.spec.ts` (serial, one worker, viewport 1440×1000 except mobi
 The nine tests:
 
 1. **Auth gate** — unauthenticated `/doctor` redirects to `/login`; all six demo tiles + brand hero visible.
-2. **Doctor — Sunita** — Today queue; previous-visit rail; complaint/duration/severity slider; 8 vitals + BMI; history/exam/reasoning notes; two diagnoses (primary + secondary); quick HbA1c investigation; quick Metformin with changed duration 14 / quantity 28; 3 lifestyle suggestions; 2-week follow-up; wait for Saved; **reload** and verify draft persisted; review modal prescription preview & no blockers; finalize → success; print-ready prescription page contains patient/doctor/medicine/test/advice/allergy.
+2. **Doctor — Sunita** — Today queue; previous-visit rail; **click Add medicine → blank in-progress row autosaves without error → remove**; complaint/duration/severity slider; 8 vitals + BMI; **BP systolic alone autosaves; review shows “Enter both systolic and diastolic blood pressure” blocker and disables finalize**; history/exam/reasoning notes; two diagnoses (primary + secondary); quick HbA1c investigation; quick Metformin with changed duration 14 / quantity 28; 3 lifestyle suggestions; 2-week follow-up; wait for Saved; **reload** and verify draft persisted; review modal prescription preview & no blockers; finalize → success; print-ready prescription page contains patient/doctor/medicine/test/advice/allergy.
 3. **Doctor — Devendra** — finalize a second consultation with diagnosis E11.5 + Paracetamol + advice + 1-week follow-up so the day-care nurse can read a real plan.
 4. **Lab + doctor inbox** — collect → process → enter 7.8 % / high / reference range / notes → release → completed row shows value; new doctor session sees “Lab result ready · Sunita Verma”, clicks it → deep links `/patients/pat-01?tab=labs` with active Labs tab + new record.
 5. **Pharmacy + inventory** — open Sunita Rx drawer, verify diagnosis + medicine → dispense 1 → removed from pending; Metformin stock **240 → 212** (28 dispensed); Azithromycin shows Low → restock +10 → 16 and Low removed.
 6. **Nurse** — Devendra's doctor plan visible (E11.5, Paracetamol, advice); enter systolic/diastolic/pulse/temp/SpO₂/weight + notes; Save; Start care; Complete care; fields disabled, “Care complete” banner.
 7. **Reception** — check in Ramesh → Waiting; cancel via confirmation modal → Cancelled; register **Asha E2E** (DOB 1992-04-10, O+, phone) → booking modal auto-opens with patient picked; select first doctor, slot 3:00 pm, check-in toggle true by default, reason → Confirm → toast token 08, board row shows Waiting/Token 08; patient list → Sunita profile shows **privacy note, no tabs**, and no diagnosis/medicine text.
 8. **Admin** — overview has Clinic Pro plan, 7-day chart, no clinical words; Team & access → add **Dr. Nisha E2E** (doctor, password) → pause access → restore; Audit trail filtered to Nisha shows added/paused/restored; navigating to `/patients` shows forbidden panel and zero patient rows.
-9. **Command palette + theme + mobile** — Ctrl+K search Sunita → patient profile; toggle dark theme → persists across reload; back to light; set viewport 390×844 → no horizontal overflow on doctor/patient list; mobile menu opens sidebar, navigation closes it; screenshot recorded.
+9. **Command palette + theme + mobile** — Ctrl+K type a no-match query → Esc → reopen palette confirms query was cleared → search Sunita → patient profile; toggle dark theme → persists across reload; back to light; set viewport 390×844 → no horizontal overflow on doctor/patient list; mobile menu opens sidebar, navigation closes it; screenshot recorded.
 
 Screenshots: `docs/screenshots/20-doctor-today.png` … `34-patients-mobile.png` (fresh E2E run), plus `01`–`16` from the manual visual pass.
 
@@ -116,8 +116,11 @@ Performed in real Chrome against the production build; findings and fixes are in
 | 9 | E2E copy assertion | Expected privacy copy “Clinical notes, diagnoses and prescriptions stay…” but UI's real reception copy is “Clinical notes are restricted to the treating team.” | asserted the real user-visible copy | 7 passed → continued |
 | 10 | Screenshot + drawer timing | Full-page shots captured sticky sidebar mid-scroll; mobile screenshot taken during the 260 ms drawer-close transition | `snap()` scrolls to top + waits; mobile test waits for `.sidebar.is-open` to disappear before capture | all **9 passed (30.6 s)** |
 | 11 | Post-build hygiene | ESLint 3 errors because disable comments referenced an unloaded `react-hooks/exhaustive-deps` rule; 40 unused-import warnings | removed the directives and dead imports/types; tightened lazy tabs props | lint 0 warnings, typecheck clean |
+| 12 | Follow-up live-browser audit — command palette | A no-match query survived Esc/backdrop close; reopening the palette showed the stale query and “No patients match”. State was only cleared on successful navigation (`go()`), not on cancel. | reset `q` and `selected` when the palette closes (`useEffect` on `open`); reopening is a clean search. | extended Playwright step 9 (empty value asserted after reopen) |
+| 13 | Follow-up live-browser audit — medicine autosave | Clicking **Add medicine** creates an empty row; 900 ms later autosave returned 400 and the header showed “Couldn’t save · Retry” before the doctor had typed anything. Draft validation required complete drug strings; the DB can hold empty text. | draft parsing now allows empty/in-progress medicine text fields (`optional`, min 0); finalization requires drug name (2+), strength, dose and frequency (1+) again. API tests assert both sides. | API `clinical-flow` assertions; E2E step 2 adds/removes a blank medicine and waits for **Saved** with no error. |
+| 14 | Follow-up live-browser audit — partial BP autosave | Entering systolic then pausing before diastolic produced the same “Couldn’t save” failure. The BP-pair rule also prevented legitimate mid-typing drafts. | BP pair is enforced at **finalization** only; client review blockers now explain “Enter both systolic and diastolic blood pressure.” and disable finalize until complete. Draft save accepts the half pair. | API draft-accept/finalize-reject assertions; E2E fills systolic-only → Saved, then asserts the review blocker before completing the pair. |
 
-> The API module work was contract/test-first; items 4–10 were found by the deliberate visual/E2E verification loop after the first green build. They are recorded here rather than presented as pure red-phase work.
+> The API module work was contract/test-first; items 4–10 were found by the deliberate visual/E2E verification loop after the first green build. Items 12–14 came from the **27 Dec follow-up audit in the live Chrome session** — see [08-ROLE-AUDIT.md](08-ROLE-AUDIT.md) for reproduction steps, coverage and screenshots. They are recorded here rather than presented as pure red-phase work.
 
 ## 8. Exit criteria
 

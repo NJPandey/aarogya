@@ -74,6 +74,16 @@ test('doctor reviews Sunita’s story, completes the consultation, and prints th
   await expect(page.locator('.previous-card')).toContainText('Routine diabetes review');
   await expect(page.locator('.previous-card')).toContainText('Metformin');
 
+  // Clicking "Add medicine" makes an empty row before anything is typed. That
+  // must autosave instead of flashing “Couldn't save” at the doctor.
+  await page.getByRole('button', { name: /Add medicine/ }).click();
+  await expect(page.locator('.medicine-editor')).toHaveCount(1);
+  await expect(page.locator('.save-status.is-saving').first()).toBeVisible();
+  await expect(page.locator('.save-status.is-saved').first()).toBeVisible({ timeout: 25_000 });
+  await expect(page.locator('.save-status.is-error')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove medicine 1' }).click();
+  await expect(page.locator('.medicine-editor')).toHaveCount(0);
+
   await page.getByLabel('Chief complaint').fill('Increased thirst and fatigue for 2 weeks');
   await page.getByLabel('Duration').fill('2 weeks');
   const severity = page.getByLabel('Pain or symptom severity from 0 to 10');
@@ -83,6 +93,10 @@ test('doctor reviews Sunita’s story, completes the consultation, and prints th
 
   await page.getByLabel('Temperature in °C').fill('36.9');
   await page.getByLabel('BP systolic in mmHg').fill('130');
+  // Half-entered BP is a mid-typing draft state; it must save silently.
+  await expect(page.locator('.save-status.is-saving').first()).toBeVisible();
+  await expect(page.locator('.save-status.is-saved').first()).toBeVisible({ timeout: 25_000 });
+  await expect(page.locator('.save-status.is-error')).toHaveCount(0);
   await page.getByLabel('BP diastolic in mmHg').fill('84');
   await page.getByLabel('Pulse in /min').fill('78');
   await page.getByLabel('Resp. rate in /min').fill('16');
@@ -130,6 +144,22 @@ test('doctor reviews Sunita’s story, completes the consultation, and prints th
   await expect(page.locator('.medicine-editor')).toHaveCount(1);
   await expect(page.getByLabel('Medicine 1 quantity')).toHaveValue('28');
   await expect(page.locator('.plan-list li')).toHaveCount(3);
+
+  // A half-entered BP pair cannot be finalized: the review modal explains it
+  // and disables the final action instead of sending a doomed request.
+  await page.getByLabel('BP diastolic in mmHg').fill('');
+  await expect(page.locator('.save-status.is-saved').first()).toBeVisible({ timeout: 25_000 });
+  await page.getByRole('button', { name: /Review & finalize/ }).first().click();
+  const blockedDialog = page.getByRole('dialog');
+  await expect(blockedDialog).toBeVisible();
+  await expect(blockedDialog.locator('.review-blockers')).toContainText(
+    'Enter both systolic and diastolic blood pressure.',
+  );
+  await expect(blockedDialog.getByRole('button', { name: /Finalize & hand off/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(blockedDialog).toBeHidden();
+  await page.getByLabel('BP diastolic in mmHg').fill('84');
+  await expect(page.locator('.save-status.is-saved').first()).toBeVisible({ timeout: 25_000 });
 
   // Review, finalize, hand off.
   await page.getByRole('button', { name: /Review & finalize/ }).first().click();
@@ -427,6 +457,12 @@ test('command palette searches patients, dark theme persists, and the mobile she
   await page.keyboard.press('Control+K');
   const command = page.getByRole('dialog', { name: 'Search and jump' });
   await expect(command).toBeVisible();
+  await command.getByRole('combobox').fill('zzzz-no-such-patient');
+  await page.keyboard.press('Escape');
+  await expect(command).toBeHidden();
+  await page.keyboard.press('Control+K');
+  await expect(command).toBeVisible();
+  await expect(command.getByRole('combobox')).toHaveValue('');
   await command.getByRole('combobox').fill('Sunita');
   const option = command.getByRole('option', { name: /Sunita Verma/ });
   await expect(option).toBeVisible({ timeout: 10_000 });
